@@ -61,7 +61,7 @@ public static partial class MCPTestBridge
         if (EditorApplication.isPlaying && !skipRefresh) SessionState.SetBool(SS_EXEC_REFRESH_OWED, true);
         if (EditorApplication.isPlaying || (skipRefresh && !SessionState.GetBool(SS_EXEC_REFRESH_OWED, false)))
         {
-            if (!EditorApplication.isCompiling && !EditorApplication.isUpdating)
+            if ((EditorApplication.isPlaying || !EditorApplication.isCompiling) && !EditorApplication.isUpdating)
                 SsSetDouble(SS_CMD_EXEC_ARMED_AT, -1);
         }
         else
@@ -84,7 +84,7 @@ public static partial class MCPTestBridge
         if (ReadExecResult(results, nonce) != null)
             return Converge.Reached;
 
-        if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+        if ((EditorApplication.isCompiling && !EditorApplication.isPlaying) || EditorApplication.isUpdating)
         {
             SessionState.SetInt(SS_CMD_PENDING_PHASE, PHASE_COMPILING);
             return Converge.NotYet;

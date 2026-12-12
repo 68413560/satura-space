@@ -212,7 +212,7 @@ public static partial class MCPTestBridge
     {
         if (_pumpingCommands) return;
         if (!FinalizePending()) return;
-        if (EditorApplication.isCompiling) return;
+        if (EditorApplication.isCompiling && !EditorApplication.isPlaying) return;
 
         int sessionCursor = SessionState.GetInt(SS_ACKED_CURSOR, 0);
         if (CommandLogUnchanged() && _cmdLogIdle && sessionCursor == _cmdLogIdleCursor) return;
