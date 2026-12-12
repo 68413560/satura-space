@@ -746,9 +746,9 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
             ))}
           </div>
         )}
-        {key && <Sliders k={key} send={send} phone={p} still={still} selected={board.selected} only={p ? null : board.group} />}
+        {key && <Sliders k={key} send={send} phone={p} still={p ? still : new Map()} selected={board.selected} only={p ? null : board.group} />}
         {board.crowd.length > 0 && (
-          <div data-pose-crowd={board.crowd.join('\n')} className={`text-amber-300/90 ${p ? 'text-[12px] leading-snug' : 'leading-[14px]'}`}>
+          <div data-pose-crowd={board.crowd.join('\n')} className={`text-amber-300/90 ${p ? 'text-[12px] leading-snug' : 'hidden'}`}>
             On top of each other in the scene view: {board.crowd.join(', ')}. Handles this close belong in separate groups.
           </div>
         )}
@@ -763,14 +763,14 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
           </div>
         )}
         {board.still.length > 0 && (
-          <div data-pose-still-text={board.still.map((s) => s.text).join('\n')} className={`flex flex-col text-amber-300/90 ${p ? 'text-[12px] leading-snug' : 'leading-[14px]'}`}>
+          <div data-pose-still-text={board.still.map((s) => s.text).join('\n')} className={`flex-col text-amber-300/90 ${p ? 'flex text-[12px] leading-snug' : 'hidden'}`}>
             {board.still.map((s) => (
               <span key={s.id}>{s.text}.</span>
             ))}
           </div>
         )}
         {hint && (
-          <div data-pose-hint className={`${p ? 'text-[12px] leading-snug' : 'min-h-[28px] leading-[14px]'} ${board.error ? 'text-rose-300' : board.hint ? 'text-ink' : 'text-ink-3'}`}>
+          <div data-pose-hint className={`${p ? 'text-[12px] leading-snug' : board.error ? 'leading-[14px]' : 'hidden'} ${board.error ? 'text-rose-300' : board.hint ? 'text-ink' : 'text-ink-3'}`}>
             {hint}
           </div>
         )}
