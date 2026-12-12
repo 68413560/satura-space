@@ -57,19 +57,16 @@ await handles.stop(loop.run)                                             // ends
 
 A staging script can declare key poses. They show as a `Poses` row in the Staging panel: the user picks a pose, drags its handles in the scene view, sets the timings, and uses Undo and Save there. Undo is Unity's own, so Cmd+Z in the Tuner undoes a drag too. Nothing is written until Save.
 
-The first rule of the pose board: every handle and slider shows its effect on the pose at once. A drag, a typed value, a toggle, Undo and Redo put the pose on again in the same frame, in Edit Mode and Play Mode, held, paused or playing. A value with no visible effect is a bug: the panel says "X changes nothing you can see" and the editor logs a `[poses]` warning. The board's check button (`staging.poseCheck`) changes every value to its far end for a moment on its key and lists the ones that move the pose less than 3 mm. Ship a board only when the check is clean: drop a value that moves nothing, or give it the moment it shows at.
+The first rule of the pose board: every handle shows its effect on the pose at once. A drag, Undo and Redo put the pose on again in the same frame, in Edit Mode and Play Mode, held, paused or playing. A value with no visible effect is a bug: the editor logs a `[poses]` warning (the user does not see it). The board's check button (`staging.poseCheck`) changes every value to its far end for a moment on its key and lists the ones that move the pose less than 3 mm. Ship a board only when the check is clean.
 
-The user tunes by looking, not reading. Author each key for the situation it shows:
+The user poses with IK, group by group, and reads nothing. Build every key as a few groups of 3D handles on the body:
 
-- Only what applies here. A key offers the values of what the character does in this staging: no knife values on a pickaxe, no first-person values in third person. Read the situation (held item, view, target) when you build the board.
-- Few groups. A key shows three to five groups, each a few handles; the rest goes behind More with `group.More()`: values tuned once, reach and squat limits, targets, tool points.
-- Grabbable on the body. Put a handle where its effect is: the thumb's knob on the thumb tip, the grip's ring round the handle, the strike's arc at the hand. A plain number with no place in space is a slider of its group.
-- Camera values act through the camera. Mark a group that moves the game camera (a kick, a shake, a camera offset) with `group.ThroughEye()`: while it is chosen the scene view looks through `b.Eye`, its `.OnChange` effect plays again every second or so, and the path the middle of the view takes is drawn round the crosshair (the dashed ring is 1°). Show a share as what it gives with `.Unit("°/s", …)` and a scale.
-
-- The pose the subject holds is solved from the values every frame, never only when the move starts.
-- A value shows on its key: changing it holds the subject there. One that applies at another moment names it, `.Moment("hit")`, and the board jumps to that key while it is dragged.
-- Times and paces show in motion: after a change the board plays the move into their key again. `.Motion()` marks another number like that. An effect (an impact, a pop) plays again from `.OnChange(final => ...)`.
-- `b.Apply = key => ...` puts a key's pose on from the values as they are now. The board calls it after every change, on Undo and on a key pick, so the poses show in Edit Mode without Play.
+- IK handles only. Each group is the effectors of one body part or tool: where the hand or fist goes (`Point`), where the elbow, the tip or the fingers point (`Direction`), how far the hips lunge or the thumb stands out (`Distance`), a turn round a joint (`Angle`). The user drags them and the pose follows. Points show as the standard move arrows and directions as the standard rotate rings.
+- No sliders for poses, no warnings for the user. A pose is set only by dragging IK handles; never put a `Number` or `Toggle` into a staging prefab's poses for something that is a pose. Sliders are for the rare value that is not a pose at all, and the desktop board does not show them, nor slider dots, nor warning lines. Times go on the strip.
+- Only what applies here. A key offers the values of what the character does in this staging: no knife values on a pickaxe, no first-person values in third person.
+- Few groups. A key shows three to five groups; the rest goes behind More with `group.More()`.
+- Every handle moves the pose on its key. Run `staging.poseCheck` yourself and read the `[poses]` lines in the editor log: drop or move what moves nothing. The user never sees these.
+- Camera groups: `group.ThroughEye()` makes the scene view look through `b.Eye` while the group is chosen and replays its `.OnChange` effect.
 
 Declare them in `Poses`, inside the guard:
 
@@ -98,15 +95,14 @@ k.Time("Swing", "wind.time");                     // seconds of the move into th
 k.Group("body", "Body").Angle("Lean", "wind.lean", 0, 45, hips);
 ```
 
-Values you set in space are handles in the scene view: `Point`, `Direction`, `Angle`, `Distance`, `Surface` and `Move`. Plain numbers are sliders: `Number` and `Toggle` are rows in the Poses panel under the key pose pills, grouped by subgroup, and in the scene view each one is only a small dot in its subgroup's colour, at the place its last argument names (the bone or object it affects). The colour is the one given to `Group`, or one the board picks.
+Values you set in space are handles in the scene view: `Point`, `Direction`, `Angle`, `Distance`, `Surface` and `Move`. `Number` and `Toggle` are not shown on the desktop board (the phone still lists them as rows): give the user a handle on the body instead.
 
-The scene view shows one subgroup's handles at a time; the user switches subgroups in the panel, the camera moves onto what that subgroup changes, and only that subgroup's slider rows show. Picking a key, a subgroup or a staging clears the Tuner's object selection. A handle or slider row the user selects hides every other handle and dot until it is let go (a click on empty space, Esc, another subgroup or key). Handles that sit close together on screen go into separate subgroups, so they never cover each other: two knobs a finger apart, two angles on one arc, two distances along one ray. The board names handles that do in the panel and logs a `[poses]` warning.
+The scene view shows one subgroup's handles at a time; the user switches subgroups in the panel, the camera moves onto what that subgroup changes. Picking a key, a subgroup or a staging clears the Tuner's object selection. A handle the user selects hides every other handle and dot until it is let go (a click on empty space, Esc, another subgroup or key). Handles that sit close together on screen go into separate subgroups, so they never cover each other: two knobs a finger apart, two angles on one arc, two distances along one ray. The board logs a `[poses]` warning for handles that do.
 
 ```csharp
 var top = b.Key("top", "Top of the swing");
 var fist = top.Group("fist", "Fist", "#F2A33A");
 fist.Point("Fist at the top", "wind.hand", shoulder);
-fist.Number("Whip", "wind.whip", 0.5f, 3, hand).Unit("×");   // a slider row under "Fist", an orange dot at the hand
 var aim = top.Group("aim", "Pickaxe aim", "#74C0FC");
 aim.Direction("Tip points", "wind.tip", hand);                // starts at the fist knob: its own subgroup
 ```
