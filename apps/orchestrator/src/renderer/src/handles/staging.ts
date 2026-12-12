@@ -312,7 +312,7 @@ function readPoses(root: Element): unknown {
       error: attr(b, 'data-pose-error'),
       variants: [...b.querySelectorAll('[data-pose-variant-chip]')].map((x) => (x.textContent ?? '').trim()),
       keys: [...b.querySelectorAll('[data-pose-key-pill]')].map((x) => ({ id: attr(x, 'data-pose-key-pill'), title: (x.textContent ?? '').trim(), state: attr(x, 'data-pose-key-state'), chosen: x.getAttribute('aria-pressed') === 'true' })),
-      groups: [...b.querySelectorAll('[data-pose-group-chip]')].map((x) => ({ id: attr(x, 'data-pose-group-chip'), title: (x.textContent ?? '').trim(), chosen: x.getAttribute('aria-pressed') === 'true' })),
+      groups: [...b.querySelectorAll('[data-pose-group-chip]')].map((x) => ({ id: attr(x, 'data-pose-group-chip'), title: (x.textContent ?? '').trim(), chosen: x.getAttribute('aria-pressed') === 'true', more: x.getAttribute('data-pose-group-more') === 'yes' })),
       buttons: [...b.querySelectorAll('[data-pose-btn]')].map((x) => ({ name: attr(x, 'data-pose-btn'), enabled: !(x as HTMLButtonElement).disabled, text: (x.textContent ?? '').trim() })),
       boxes,
       sliders: [...b.querySelectorAll('[data-pose-slider-group]')].map((g) => ({

@@ -13,6 +13,7 @@ using Object = UnityEngine.Object;
 public static partial class MCPTestBridge
 {
     const float POSE_SEEN = 0.0005f;
+    const float POSE_SEEN_RANGE = 0.003f;
     const double POSE_SETTLE = 0.6;
     const int POSE_LOOK_MOST = 1500;
 
@@ -45,6 +46,75 @@ public static partial class MCPTestBridge
     static string _poseCheckText = "";
     static int _poseCheckDone, _poseCheckTotal;
     static readonly List<string> _poseCheckRows = new List<string>();
+    static double _poseBeatAt = -10, _poseTrailAt = -10;
+    static Quaternion _poseTrailBase = Quaternion.identity;
+    static Camera _poseTrailCam;
+    static Color _poseTrailColor = Color.white;
+    static readonly List<Vector2> _poseTrail = new List<Vector2>();
+
+    static bool PoseEyeAuto(SaturaPoseBoard b)
+    {
+        var g = PoseGroupNow(b);
+        return g != null && g.Through && Application.isPlaying && PoseEditable(b);
+    }
+
+    static double PoseBeat() => Math.Max(1.2, 0.5 / Mathf.Clamp(Time.timeScale, 0.05f, 1f));
+
+    static void PoseBeatSoon(SaturaPoseBoard b, SaturaPoseHandle h)
+    {
+        var g = PoseGroupNow(b);
+        if (g == null || !g.Through || !g.Handles.Contains(h)) return;
+        _poseBeatAt = Math.Min(_poseBeatAt, EditorApplication.timeSinceStartup - PoseBeat() + 0.25);
+    }
+
+    static Camera PoseEyeOf(SaturaPoseBoard b)
+    {
+        try
+        {
+            var c = b != null && b.Eye != null ? b.Eye() : null;
+            return c != null && c.isActiveAndEnabled ? c : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    static void PoseEyeBeat(SaturaPoseBoard b)
+    {
+        var g = b != null && _poseShown ? PoseGroupNow(b) : null;
+        if (g == null || !g.Through || !PoseEyeAuto(b) || EditorApplication.isPaused || _poseCheck.Count > 0)
+        {
+            _poseBeatAt = -10;
+            if (_poseTrail.Count > 0 && (g == null || !g.Through))
+            {
+                _poseTrail.Clear();
+                _poseTrailCam = null;
+                foreach (var s in _tuners.Values) s.Dirty = true;
+            }
+            return;
+        }
+        var cam = PoseEyeOf(b);
+        if (cam == null) return;
+        double now = EditorApplication.timeSinceStartup;
+        if (now - _poseBeatAt >= PoseBeat())
+        {
+            var h = g.Handles.FirstOrDefault(x => x.Changed != null);
+            if (h == null) return;
+            _poseBeatAt = now;
+            _poseTrail.Clear();
+            (_poseTrailCam, _poseTrailBase, _poseTrailAt) = (cam, cam.transform.rotation, now);
+            _poseTrailColor = ColorUtility.TryParseHtmlString(PoseGroupColor(b.Find(_poseKey), g), out var c) ? c : Color.white;
+            PoseChanged(h, true);
+        }
+        if (_poseTrailCam != cam || now - _poseTrailAt > PoseBeat() * 0.9) return;
+        var d = (Quaternion.Inverse(_poseTrailBase) * cam.transform.rotation).eulerAngles;
+        var p = new Vector2(Mathf.DeltaAngle(0f, d.y), Mathf.DeltaAngle(0f, d.x));
+        if (_poseTrail.Count > 0 && (_poseTrail[_poseTrail.Count - 1] - p).sqrMagnitude < 1e-6f) return;
+        if (_poseTrail.Count >= 400) _poseTrail.RemoveAt(0);
+        _poseTrail.Add(p);
+        foreach (var s in _tuners.Values) s.Dirty = true;
+    }
 
     [InitializeOnLoadMethod]
     static void InitPoseLive()
@@ -260,6 +330,7 @@ public static partial class MCPTestBridge
             _posePrev = null;
             _poseNoise = 0f;
         }
+        PoseEyeBeat(b);
         if (_poseCheck.Count > 0)
         {
             PoseCheckStep();
@@ -431,7 +502,7 @@ public static partial class MCPTestBridge
                 yield return PoseFrames(1);
                 var before = PoseTake(ts);
                 float noise = PoseMoved(a, before, null);
-                float bar = Mathf.Max(POSE_SEEN, noise * 4f);
+                float bar = Mathf.Max(POSE_SEEN_RANGE, noise * 4f);
                 var per = new float[ts.Length];
                 float most = 0f;
                 string failed = null;
@@ -447,6 +518,12 @@ public static partial class MCPTestBridge
                     PoseChanged(h, true);
                     yield return PoseFrames(2);
                     most = Mathf.Max(most, PoseMoved(before, PoseTake(ts), per));
+                    double effectUntil = EditorApplication.timeSinceStartup + 0.6;
+                    while (h.Changed != null && most < bar && EditorApplication.timeSinceStartup < effectUntil)
+                    {
+                        yield return PoseFrames(1);
+                        most = Mathf.Max(most, PoseMoved(before, PoseTake(ts), per));
+                    }
                     if (most >= bar) break;
                 }
                 try { h.Set(old); }
@@ -560,7 +637,7 @@ public static partial class MCPTestBridge
     static string PoseFocusJson(SaturaPoseBoard b, string session)
     {
         var g = PoseGroupNow(b);
-        if (g == null) return null;
+        if (g == null || g.Through) return null;
         var anchors = new List<Vector3>();
         foreach (var h in g.Handles) PoseHandlePoints(h, anchors);
         var pts = new List<Vector3>(anchors);

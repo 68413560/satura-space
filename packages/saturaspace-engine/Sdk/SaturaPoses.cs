@@ -272,6 +272,8 @@ public sealed class SaturaPoseGroup : SaturaPoseHandles
     public string ActionLabel = "";
     public Action Action;
     public UnityEngine.Object[] ActionOwners = new UnityEngine.Object[0];
+    public bool InMore;
+    public bool Through;
     public readonly List<SaturaPoseHandle> Handles = new List<SaturaPoseHandle>();
     public SaturaPoseKey Key;
 
@@ -284,6 +286,18 @@ public sealed class SaturaPoseGroup : SaturaPoseHandles
         ActionLabel = label ?? "";
         Action = action;
         ActionOwners = records ?? new UnityEngine.Object[0];
+        return this;
+    }
+
+    public SaturaPoseGroup More(bool more = true)
+    {
+        InMore = more;
+        return this;
+    }
+
+    public SaturaPoseGroup ThroughEye(bool through = true)
+    {
+        Through = through;
         return this;
     }
 }

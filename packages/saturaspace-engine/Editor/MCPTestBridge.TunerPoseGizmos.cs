@@ -509,6 +509,7 @@ public static partial class MCPTestBridge
             if (key == null) return;
             foreach (var g in key.Groups)
             {
+                if (g.Id != _poseGroup) continue;
                 Color c = Hex(PoseGroupColor(key, g));
                 foreach (var h in g.Handles)
                 {
@@ -1232,6 +1233,35 @@ public static partial class MCPTestBridge
             EditorGUI.DrawRect(new Rect(r.x, r.yMax - 1f, r.width, 1f), line);
             EditorGUI.DrawRect(new Rect(r.x, r.y, 1f, r.height), line);
             EditorGUI.DrawRect(new Rect(r.xMax - 1f, r.y, 1f, r.height), line);
+            TrailGui(r);
+        }
+
+        static void TrailGui(Rect r)
+        {
+            if (_poseTrail.Count == 0 || _poseTrailCam == null) return;
+            float perDeg = r.height / Mathf.Max(1f, _poseTrailCam.fieldOfView);
+            var mid = r.center;
+            var ring = new Vector3[49];
+            for (int i = 0; i < ring.Length; i++)
+            {
+                float a = i / 48f * Mathf.PI * 2f;
+                ring[i] = new Vector3(mid.x + Mathf.Cos(a) * perDeg, mid.y + Mathf.Sin(a) * perDeg, 0f);
+            }
+            Line2D(A(Color.white, 0.35f), 1f, ring);
+            Line2D(A(Color.white, 0.7f), 1.5f, new Vector3(mid.x - 7f, mid.y), new Vector3(mid.x + 7f, mid.y));
+            Line2D(A(Color.white, 0.7f), 1.5f, new Vector3(mid.x, mid.y - 7f), new Vector3(mid.x, mid.y + 7f));
+            var path = new Vector3[_poseTrail.Count + 1];
+            path[0] = new Vector3(mid.x, mid.y, 0f);
+            Vector2 far = mid;
+            for (int i = 0; i < _poseTrail.Count; i++)
+            {
+                var p = mid + _poseTrail[i] * perDeg;
+                path[i + 1] = new Vector3(p.x, p.y, 0f);
+                if ((p - mid).sqrMagnitude > (far - mid).sqrMagnitude) far = p;
+            }
+            if (path.Length > 1) Line2D(A(_poseTrailColor, 0.95f), 3f, path);
+            Disc(far, 6f, A(Color.black, 0.6f));
+            Disc(far, 4.5f, _poseTrailColor);
         }
 
         static void TagsGui()

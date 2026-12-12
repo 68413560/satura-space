@@ -93,9 +93,9 @@ public static partial class MCPTestBridge
 
     static Camera PoseEyeCamera(TunerSession s)
     {
-        if (!_poseEye || !_poseShown || !StagingOpen().Contains(s.Name)) return null;
+        if (!_poseShown || !StagingOpen().Contains(s.Name)) return null;
         var b = PoseBoardNow();
-        if (b == null || b.Eye == null) return null;
+        if (b == null || b.Eye == null || (!_poseEye && !PoseEyeAuto(b))) return null;
         try
         {
             var cam = b.Eye();
@@ -359,7 +359,7 @@ public static partial class MCPTestBridge
         }
         if (!key.Groups.Any(g => g.Id == _poseGroup))
         {
-            _poseGroup = _poseGroups.TryGetValue(PoseGroupMemo(b), out var was) && key.Groups.Any(g => g.Id == was) ? was : (key.Groups.FirstOrDefault(g => PoseSpatial(g) || g.Action != null) ?? key.Groups.FirstOrDefault())?.Id ?? "";
+            _poseGroup = _poseGroups.TryGetValue(PoseGroupMemo(b), out var was) && key.Groups.Any(g => g.Id == was) ? was : (key.Groups.FirstOrDefault(g => !g.InMore && (PoseSpatial(g) || g.Action != null)) ?? key.Groups.FirstOrDefault(g => !g.InMore) ?? key.Groups.FirstOrDefault())?.Id ?? "";
         }
     }
 
@@ -820,6 +820,7 @@ public static partial class MCPTestBridge
                 var gesture = string.IsNullOrEmpty(a.gesture) ? PoseNewGesture() : a.gesture;
                 PoseWatchNext(h, gesture);
                 PoseShowMoment(b, h, a.flag);
+                PoseBeatSoon(b, h);
                 var err = PoseSet(b, h, h.Kind == SaturaPoseKind.Toggle ? (object)(v > 0.5f) : v, gesture);
                 if (err == null && (a.flag || !h.Box)) PoseChanged(h, a.flag);
                 if (err == null && a.flag) PoseShowMotion(b, h);
@@ -891,6 +892,7 @@ public static partial class MCPTestBridge
         sb.Append(",\"labels\":").Append(_poseLabels ? "true" : "false");
         sb.Append(",\"eye\":").Append(_poseEye ? "true" : "false");
         sb.Append(",\"eyeCan\":").Append(PoseBoardNow()?.Eye != null ? "true" : "false");
+        sb.Append(",\"eyeAuto\":").Append(PoseBoardNow() is SaturaPoseBoard eb && eb.Eye != null && PoseEyeAuto(eb) ? "true" : "false");
         PoseSteps(out int undoSteps, out int redoSteps);
         sb.Append(",\"undo\":").Append(undoSteps.ToString(Inv)).Append(",\"redo\":").Append(redoSteps.ToString(Inv));
         sb.Append(",\"dirty\":").Append(PoseDirty() ? "true" : "false");
@@ -950,6 +952,7 @@ public static partial class MCPTestBridge
                 sb.Append("{\"id\":").Append(JStr(g.Id)).Append(",\"title\":").Append(JStr(g.Title)).Append(",\"about\":").Append(JStr(g.About));
                 sb.Append(",\"color\":").Append(JStr(PoseGroupColor(k, g))).Append(",\"action\":").Append(JStr(g.Action != null ? g.ActionLabel : ""));
                 sb.Append(",\"count\":").Append(g.Handles.Count.ToString(Inv));
+                sb.Append(",\"more\":").Append(g.InMore ? "true" : "false").Append(",\"eye\":").Append(g.Through ? "true" : "false");
                 sb.Append(",\"spatial\":").Append(g.Handles.Count(h => !h.Box && !h.Slider).ToString(Inv)).Append(",\"sliders\":[");
                 bool firstSlider = true;
                 foreach (var h in g.Handles)

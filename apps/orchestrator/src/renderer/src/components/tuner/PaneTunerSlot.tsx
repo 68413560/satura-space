@@ -2414,6 +2414,7 @@ export function PaneTunerSlot({
   )
   const sendPoseBoard = useCallback(
     (req: TunerPoseBoardRequest) => {
+      if (!phone && (req.op === 'key' || req.op === 'group' || req.op === 'board' || req.op === 'variant')) setSelection(NO_SELECTION)
       return window.api.tuner.poseBoard(projectPath, session, req).then((r) => {
         if (!r.ok) animError(r.error)
         const focus = r.ok && (req.op === 'group' || req.op === 'key') ? parseTunerPoseFocus(r.data) : null
@@ -2425,7 +2426,7 @@ export function PaneTunerSlot({
         return r
       })
     },
-    [projectPath, session, animError]
+    [projectPath, session, animError, phone, setSelection]
   )
   const frameStaging = useCallback(
     (path: string) => {

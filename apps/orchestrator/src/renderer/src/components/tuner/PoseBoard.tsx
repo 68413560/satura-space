@@ -315,8 +315,8 @@ function SliderRow({ item, color, send, phone = false, still = '', selected = fa
   )
 }
 
-function Sliders({ k, send, phone = false, still, selected }: { k: TunerPoseKey; send: Send; phone?: boolean; still: Map<string, string>; selected: string }) {
-  const groups = k.groups.filter((g) => g.sliders.length > 0)
+function Sliders({ k, send, phone = false, still, selected, only = null }: { k: TunerPoseKey; send: Send; phone?: boolean; still: Map<string, string>; selected: string; only?: string | null }) {
+  const groups = k.groups.filter((g) => g.sliders.length > 0 && (only === null || g.id === only))
   if (groups.length === 0) return null
   return (
     <div data-pose-sliders={k.id} className={`flex flex-col ${phone ? 'gap-2.5' : 'gap-2'}`}>
@@ -419,6 +419,9 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
   const ic = p ? 'h-4 w-4' : 'h-3 w-3'
   const key = board.keys.find((k) => k.id === board.key) ?? null
   const group = key?.groups.find((g) => g.id === board.group) ?? null
+  const [moreShown, setMoreShown] = useState(false)
+  const moreGroups = key?.groups.filter((g) => g.more) ?? []
+  const moreOpen = moreShown || !!group?.more
   const playable = !!board.scenario
   const running = board.running
   const title = (id: string): string => board.keys.find((k) => k.id === id)?.title ?? id
@@ -448,7 +451,7 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
       data-pose-running={running ? 'yes' : 'no'}
       data-pose-play-mode={board.playMode ? 'yes' : 'no'}
       data-pose-dirty={board.dirty ? 'yes' : 'no'}
-      data-pose-eye={!board.eyeCan ? 'none' : board.eye ? 'on' : 'off'}
+      data-pose-eye={!board.eyeCan ? 'none' : board.eye ? 'on' : board.eyeAuto ? 'auto' : 'off'}
       data-pose-undo={board.undo}
       data-pose-redo={board.redo}
       data-pose-speed={board.speed}
@@ -532,9 +535,11 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
             data-ti-tip={
               board.eye
                 ? 'Eye view is on: the scene view looks through the game camera of this staging. Click to fly freely again.'
-                : 'Eye view: look through the game camera of this staging (first person) and drag the handles from there'
+                : board.eyeAuto
+                  ? 'The chosen group acts on the game camera, so the scene view looks through it until you pick another group'
+                  : 'Eye view: look through the game camera of this staging (first person) and drag the handles from there'
             }
-            className={`${iconBtn} ${board.eye ? 'bg-accent/25 text-ink' : ''}`}
+            className={`${iconBtn} ${board.eye ? 'bg-accent/25 text-ink' : board.eyeAuto ? 'bg-accent/15 text-ink' : ''}`}
           >
             <Eye className="h-3 w-3" />
           </button>
@@ -673,24 +678,39 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
               {key.title}
             </span>
             {key.groups.length === 0 && <span className="text-ink-3">This pose comes out by itself: only its timing is tuned.</span>}
-            {key.groups.filter((g) => g.spatial > 0 || g.action).map((g) => {
+            {(p ? key.groups.filter((g) => g.spatial > 0 || g.action) : [...key.groups.filter((g) => !g.more), ...(moreOpen ? key.groups.filter((g) => g.more) : [])]).map((g) => {
               const on = g.id === board.group
               return (
                 <button
                   key={g.id}
                   type="button"
                   data-pose-group-chip={g.id}
+                  data-pose-group-more={g.more ? 'yes' : undefined}
                   aria-pressed={on}
-                  data-ti-tip={`Handle group · ${g.title}${g.about ? `. ${g.about}` : ''} Its handles show on the subject in the scene view, one group at a time.`}
+                  data-ti-tip={`Handle group · ${g.title}${g.about ? `. ${g.about}` : ''}${g.eye ? ' The scene view looks through the game camera while it is chosen, and the effect plays again and again.' : ' Its handles show on the subject in the scene view, one group at a time.'}`}
                   onClick={() => send({ op: 'group', group: g.id })}
-                  className={`${ch} ${on ? 'font-medium' : idle}`}
+                  className={`${ch} ${on ? 'font-medium' : g.more ? 'text-ink-2 hover:bg-white/[0.1] hover:text-ink' : idle}`}
                   style={on ? filled(g.color) : undefined}
                 >
                   {!on && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: hex(g.color) }} />}
+                  {g.eye && <Eye className="h-3 w-3" />}
                   {g.title}
                 </button>
               )
             })}
+            {!p && moreGroups.length > 0 && (
+              <button
+                type="button"
+                data-pose-btn="more"
+                aria-pressed={moreOpen}
+                disabled={!!group?.more}
+                onClick={() => setMoreShown(!moreShown)}
+                data-ti-tip={moreOpen ? 'Hide the rarely tuned groups' : `Show ${moreGroups.length} more group${moreGroups.length === 1 ? '' : 's'}: ${moreGroups.map((g) => g.title).join(', ')}`}
+                className={`${ch} text-ink-3 hover:bg-white/10 hover:text-ink disabled:opacity-50`}
+              >
+                {moreOpen ? 'Less' : `More ${moreGroups.length}`}
+              </button>
+            )}
             {group?.action && (
               <button type="button" data-pose-btn="act" onClick={() => send({ op: 'act', group: group.id })} data-ti-tip={`Action · ${group.action}${group.about ? `. ${group.about}` : ''}`} className={`${ch} border border-hairline text-ink hover:bg-white/10`}>
                 {group.action}
@@ -702,7 +722,7 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
             ))}
           </div>
         )}
-        {key && <Sliders k={key} send={send} phone={p} still={still} selected={board.selected} />}
+        {key && <Sliders k={key} send={send} phone={p} still={still} selected={board.selected} only={p ? null : board.group} />}
         {board.crowd.length > 0 && (
           <div data-pose-crowd={board.crowd.join('\n')} className={`text-amber-300/90 ${p ? 'text-[12px] leading-snug' : 'leading-[14px]'}`}>
             On top of each other in the scene view: {board.crowd.join(', ')}. Handles this close belong in separate groups.
