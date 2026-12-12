@@ -945,6 +945,30 @@ public static partial class MCPTestBridge
             return d.sqrMagnitude < 1e-6f ? new Vector2(0f, points) : d.normalized * points;
         }
 
+        static void RingDraw(Part a, Color col, bool on)
+        {
+            var view = ViewDir(a.at);
+            var front = new List<Vector3>();
+            var back = new List<Vector3>();
+            var prev = RingAt(a, 0f);
+            for (int i = 1; i <= 72; i++)
+            {
+                var next = RingAt(a, i * 5f);
+                bool isFront = Vector3.Dot((prev + next) * 0.5f - a.at, view) <= 0f;
+                if (isFront)
+                {
+                    Line(prev, next, A(Color.black, 0.55f), on ? 10f : 8f);
+                    front.Add(prev);
+                    front.Add(next);
+                }
+                else back.Add(prev);
+                if (!isFront) back.Add(next);
+                prev = next;
+            }
+            for (int i = 0; i + 1 < back.Count; i += 2) Line(back[i], back[i + 1], A(col, on ? 0.5f : 0.35f), 2.5f);
+            for (int i = 0; i + 1 < front.Count; i += 2) Line(front[i], front[i + 1], on ? Lit(col) : col, on ? 7f : 5f);
+        }
+
         static void Disc3(Vector3 p, Color c)
         {
             Handles.color = Tone(c);
@@ -1084,15 +1108,7 @@ public static partial class MCPTestBridge
                         if (a.ring)
                         {
                             var col = AxisColor["xyz".IndexOf(a.name[1])];
-                            var view = ViewDir(a.at);
-                            var prev = RingAt(a, 0f);
-                            for (int i = 1; i <= 48; i++)
-                            {
-                                var next = RingAt(a, i * 7.5f);
-                                bool front = Vector3.Dot((prev + next) * 0.5f - a.at, view) <= 0f;
-                                Line(prev, next, on ? A(Lit(col), front ? 1f : 0.45f) : A(col, front ? 0.9f : 0.25f), on ? 4f : front ? 2.5f : 1.5f);
-                                prev = next;
-                            }
+                            RingDraw(a, col, on);
                         }
                         else if (a.quad != null)
                         {
@@ -1129,15 +1145,7 @@ public static partial class MCPTestBridge
                         if (!a.ring) continue;
                         bool on = part == a.name;
                         var col = AxisColor["xyz".IndexOf(a.name[1])];
-                        var view = ViewDir(a.at);
-                        var prev = RingAt(a, 0f);
-                        for (int i = 1; i <= 48; i++)
-                        {
-                            var next = RingAt(a, i * 7.5f);
-                            bool front = Vector3.Dot((prev + next) * 0.5f - a.at, view) <= 0f;
-                            Line(prev, next, on ? A(Lit(col), front ? 1f : 0.45f) : A(col, front ? 0.9f : 0.25f), on ? 4f : front ? 2.5f : 1.5f);
-                            prev = next;
-                        }
+                        RingDraw(a, col, on);
                     }
                     Line(o, tip - dir * u * 9f, c, focus ? 3.5f : 3f);
                     Cone(tip - dir * u * 5f, dir, focus ? 14f : 13f, c);
@@ -1151,15 +1159,7 @@ public static partial class MCPTestBridge
                     if (turn != null)
                     {
                         bool on = part == "turn" || part == "main" || grip;
-                        var view = ViewDir(o);
-                        var prev = RingAt(turn, 0f);
-                        for (int i = 1; i <= 48; i++)
-                        {
-                            var next = RingAt(turn, i * 7.5f);
-                            bool front = Vector3.Dot((prev + next) * 0.5f - o, view) <= 0f;
-                            Line(prev, next, on ? A(Lit(c), front ? 1f : 0.45f) : A(c, front ? 0.9f : 0.3f), on ? 4f : front ? 2.5f : 1.5f);
-                            prev = next;
-                        }
+                        RingDraw(turn, c, on);
                     }
                     Line(o, it.anchor, A(c, focus ? 1f : 0.8f), focus ? 2.5f : 2f);
                     Disc3(it.anchor, c);
