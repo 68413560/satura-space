@@ -703,9 +703,11 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
         {board.keys.length > 0 && <Strip board={board} send={send} phone={p} />}
         {key && (
           <div className={`flex flex-wrap items-center ${p ? 'gap-2' : 'gap-1'}`} data-pose-key-row={key.id}>
-            <span className="mr-1 font-medium" style={{ color: hex(key.color) }}>
-              {key.title}
-            </span>
+            {p && (
+              <span className="mr-1 font-medium" style={{ color: hex(key.color) }}>
+                {key.title}
+              </span>
+            )}
             {p && key.groups.length === 0 && <span className="text-ink-3">This pose comes out by itself: only its timing is tuned.</span>}
             {(p ? key.groups.filter((g) => g.spatial > 0 || g.action) : [...posable.filter((g) => !g.more), ...(moreOpen ? posable.filter((g) => g.more) : [])]).map((g) => {
               const on = g.id === board.group
