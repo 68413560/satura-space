@@ -217,7 +217,14 @@ export function orbitDolly(o: Orbit, d: DollyDrag, dx: number, dy: number, shift
 }
 
 export function orbitZoomAt(o: Orbit, deltaY: number, ndcX: number, ndcY: number, aspect: number): Orbit {
-  const next = orbitZoom(o, deltaY)
+  return towardCursor(o, orbitZoom(o, deltaY), ndcX, ndcY, aspect)
+}
+
+export function orbitScaleAt(o: Orbit, factor: number, ndcX: number, ndcY: number, aspect: number): Orbit {
+  return towardCursor(o, orbitScale(o, factor), ndcX, ndcY, aspect)
+}
+
+function towardCursor(o: Orbit, next: Orbit, ndcX: number, ndcY: number, aspect: number): Orbit {
   if (o.ortho || next.distance === o.distance) return next
   const k = next.distance / o.distance
   const t = Math.tan(MathUtils.degToRad(sceneFov(o.fov, aspect)) / 2) * o.distance * (1 - k)

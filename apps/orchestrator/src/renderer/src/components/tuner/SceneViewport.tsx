@@ -38,6 +38,7 @@ import {
   orbitScale,
   orbitZoom,
   orbitZoomAt,
+  orbitScaleAt,
   orbitFly,
   flyStep,
   FLY_REST,
@@ -2018,7 +2019,7 @@ export function SceneViewport({
       const ny = -((e.clientY - r.top) / Math.max(1, r.height)) * 2 + 1
       const anchor = o.ortho ? planarPoint(o, nx, ny, r.width / Math.max(1, r.height)) : undefined
       if (st.mode === 'pinch') {
-        setOrbit(orbitScale(o, pinchFactor(dy), anchor))
+        setOrbit(anchor ? orbitScale(o, pinchFactor(dy), anchor) : orbitScaleAt(o, pinchFactor(dy), nx, ny, r.width / Math.max(1, r.height)))
         return
       }
       const zd = dy !== 0 || !e.shiftKey ? dy : dx
