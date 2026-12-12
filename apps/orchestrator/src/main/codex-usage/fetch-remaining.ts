@@ -33,6 +33,19 @@ interface RpcResponse {
   error?: { code: number; message: string }
 }
 
+function shortCodexError(message: string): string {
+  if (/\b401\b|unauthorized|token_expired|token has expired/i.test(message)) {
+    return 'Codex sign-in expired. Run codex login to renew it'
+  }
+  if (/\b429\b|too many requests/i.test(message)) return 'Codex is limiting usage checks'
+  const reason = message
+    .split('\n')[0]
+    .replace(/^failed to fetch codex rate limits:\s*/i, '')
+    .replace(/;\s*(content-type|body)=.*$/i, '')
+    .trim()
+  return reason.length > 100 ? `${reason.slice(0, 99)}…` : reason || 'Codex usage check failed'
+}
+
 function codexAuthExists(): boolean {
   const home = process.env.CODEX_HOME ?? join(homedir(), '.codex')
   try {
@@ -121,7 +134,7 @@ export async function fetchCodexUsageRemaining(): Promise<CodexUsageRemaining> {
         }
         if (rateLimitsId !== null && msg.id === rateLimitsId) {
           if (msg.error) {
-            finish({ ...base, updatedAt: Date.now(), status: 'error', error: msg.error.message })
+            finish({ ...base, updatedAt: Date.now(), status: 'error', error: shortCodexError(msg.error.message) })
             return
           }
           const limits = (msg.result as RpcRateLimitsResponse | undefined)?.rateLimits
@@ -144,7 +157,7 @@ export async function fetchCodexUsageRemaining(): Promise<CodexUsageRemaining> {
         ...base,
         updatedAt: Date.now(),
         status: notFound ? 'unavailable' : 'error',
-        error: notFound ? 'Codex CLI not found' : err.message
+        error: notFound ? 'Codex CLI not found' : shortCodexError(err.message)
       })
     }
 
@@ -153,7 +166,7 @@ export async function fetchCodexUsageRemaining(): Promise<CodexUsageRemaining> {
         ...base,
         updatedAt: Date.now(),
         status: 'error',
-        error: stderr.trim().slice(-200) || 'Codex exited before returning usage'
+        error: shortCodexError(stderr.trim().split('\n').pop() ?? '') || 'Codex exited before returning usage'
       })
     }
 

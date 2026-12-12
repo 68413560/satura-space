@@ -215,7 +215,7 @@ export function UsageButton({
         </div>
 
         {hasWindows ? (
-          <div className="space-y-3">
+          <div className={`space-y-3 ${data?.stale ? 'opacity-50' : ''}`}>
             {data?.session && <WindowRow label="Session · 5h" window={data.session} />}
             {data?.weekly && <WindowRow label="Weekly · 7d" window={data.weekly} />}
             {(data?.weeklyScoped ?? []).map((w, i) => (
