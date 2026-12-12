@@ -765,18 +765,54 @@ public static partial class MCPTestBridge
             return new Rect(left ? it.gui.x - gap - w : it.gui.x + gap, it.gui.y - hgt / 2f + dy, w, hgt);
         }
 
+        static bool Covers(Rect r, Item it)
+        {
+            foreach (var p in it.parts)
+            {
+                if (p.quad != null)
+                {
+                    Vector2 lo = new Vector2(1e9f, 1e9f), hi = new Vector2(-1e9f, -1e9f);
+                    foreach (var q in p.quad)
+                    {
+                        var g = HandleUtility.WorldToGUIPoint(q);
+                        lo = Vector2.Min(lo, g);
+                        hi = Vector2.Max(hi, g);
+                    }
+                    if (r.Overlaps(Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y))) return true;
+                }
+                else if (p.ring)
+                {
+                    for (int i = 0; i < 24; i++)
+                        if (r.Contains(HandleUtility.WorldToGUIPoint(RingAt(p, i * 15f)))) return true;
+                }
+                else if (p.line)
+                {
+                    Vector2 a = HandleUtility.WorldToGUIPoint(p.from), b = HandleUtility.WorldToGUIPoint(p.at);
+                    for (int i = 0; i <= 8; i++)
+                        if (r.Contains(Vector2.Lerp(a, b, i / 8f))) return true;
+                }
+                else
+                {
+                    var a = HandleUtility.WorldToGUIPoint(p.at);
+                    if (r.Overlaps(new Rect(a.x - 9f, a.y - 9f, 18f, 18f))) return true;
+                }
+            }
+            return false;
+        }
+
         static bool Free(Rect r, Item own, bool strict)
         {
             if (r.x < 4f || r.y < 4f || r.xMax > viewW - 4f || r.yMax > viewH - 4f) return false;
             foreach (var p in placed)
                 if (r.x < p.xMax + 2f && r.xMax + 2f > p.x && r.y < p.yMax + 2f && r.yMax + 2f > p.y) return false;
             var wide = new Rect(r.x - 10f, r.y - 10f, r.width + 20f, r.height + 20f);
+            var near = new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f);
             foreach (var it in items)
             {
                 if (!it.ok || it.behind) continue;
                 if (it != own && wide.Contains(it.gui)) return false;
+                if ((it == own || strict) && Covers(near, it)) return false;
                 if (!strict) continue;
-                var near = new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f);
                 foreach (var tip in it.arms)
                     for (int i = 1; i <= 4; i++)
                         if (near.Contains(Vector2.Lerp(it.gui, tip, i / 4f))) return false;
