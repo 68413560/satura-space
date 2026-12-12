@@ -152,10 +152,25 @@ export function settled(p: Primary, want: (lifecycle: string) => boolean, offset
   return want(String(state.lifecycle)) ? state : null
 }
 
+const HELD_COMPILE_MS = 3000
+
 async function waitReady(ctx: HandleCtx, timeoutS: number, offset?: number): Promise<Record<string, unknown>> {
   const p = needPrimary(ctx)
   const from = offset ?? logSize(p.project)
-  return editorWait(ctx, p.project, 'the editor to settle in Edit or Play Mode', () => settled(p, (l) => l === 'editmode' || l === 'playing', from), timeoutS * 1000)
+  let held = 0
+  let stopped = false
+  return editorWait(ctx, p.project, 'the editor to settle in Edit or Play Mode', () => {
+    const state = unityState(p)
+    if (state.lifecycle === 'playing' && state.compile === 'compiling') {
+      held ||= Date.now()
+      if (!stopped && Date.now() - held >= HELD_COMPILE_MS) {
+        stopped = true
+        ctx.log('scripts changed in Play Mode compile only once Play ends: stopping Play Mode')
+        worldStore.requestStop(p.project, p.id)
+      }
+    } else held = 0
+    return settled(p, (l) => l === 'editmode' || l === 'playing', from)
+  }, timeoutS * 1000)
 }
 
 defineHandle({
@@ -186,7 +201,7 @@ defineHandle({
   side: 'main',
   long: true,
   description:
-    'Waits until the Unity editor for the project is up and idle in Edit or Play Mode. If no editor is running and open is true, it opens the Unity Player panel first, which launches one. Fails on a compile error, Safe Mode or a timeout, and right away when Unity Hub isn\'t running or installed (the panel then shows Start Unity Hub). Returns pid, lifecycle, compile state, scene and bridge connection. Like every handle that waits on the editor, it watches for Unity dialogs: a known-safe one (Scene Backup gets Keep Backups, a corrupted Library gets Don\'t rebuild) is answered and listed in dialogs, and any other dialog ends the call with status blocked and its title, text and buttons in value.',
+    'Waits until the Unity editor for the project is up and idle in Edit or Play Mode. If no editor is running and open is true, it opens the Unity Player panel first, which launches one. Scripts changed in Play Mode compile only once Play ends, so when a compile waits on Play it stops Play Mode. Fails on a compile error, Safe Mode or a timeout, and right away when Unity Hub isn\'t running or installed (the panel then shows Start Unity Hub). Returns pid, lifecycle, compile state, scene and bridge connection. Like every handle that waits on the editor, it watches for Unity dialogs: a known-safe one (Scene Backup gets Keep Backups, a corrupted Library gets Don\'t rebuild) is answered and listed in dialogs, and any other dialog ends the call with status blocked and its title, text and buttons in value.',
   params: { timeout: 300, open: true },
   async run(p, ctx) {
     const timeout = Number(p.timeout) || 300
