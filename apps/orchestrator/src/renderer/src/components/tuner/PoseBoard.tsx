@@ -433,7 +433,8 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [selectedNow, send])
-  const moreGroups = key?.groups.filter((g) => g.more) ?? []
+  const posable = key?.groups.filter((g) => g.spatial > 0 || g.action) ?? []
+  const moreGroups = posable.filter((g) => g.more)
   const moreOpen = moreShown || !!group?.more
   const playable = !!board.scenario
   const running = board.running
@@ -690,8 +691,8 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
             <span className="mr-1 font-medium" style={{ color: hex(key.color) }}>
               {key.title}
             </span>
-            {key.groups.length === 0 && <span className="text-ink-3">This pose comes out by itself: only its timing is tuned.</span>}
-            {(p ? key.groups.filter((g) => g.spatial > 0 || g.action) : [...key.groups.filter((g) => !g.more), ...(moreOpen ? key.groups.filter((g) => g.more) : [])]).map((g) => {
+            {p && key.groups.length === 0 && <span className="text-ink-3">This pose comes out by itself: only its timing is tuned.</span>}
+            {(p ? key.groups.filter((g) => g.spatial > 0 || g.action) : [...posable.filter((g) => !g.more), ...(moreOpen ? posable.filter((g) => g.more) : [])]).map((g) => {
               const on = g.id === board.group
               return (
                 <button
@@ -740,13 +741,13 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
                 {group.action}
               </button>
             )}
-            {extras.length > 0 && <span className="ml-2 text-ink-3">Move into it</span>}
-            {extras.map((t) => (
+            {p && extras.length > 0 && <span className="ml-2 text-ink-3">Move into it</span>}
+            {p && extras.map((t) => (
               <NumberBox key={t.id} item={t} send={send} phone={p} />
             ))}
           </div>
         )}
-        {key && <Sliders k={key} send={send} phone={p} still={p ? still : new Map()} selected={board.selected} only={p ? null : board.group} />}
+        {key && p && <Sliders k={key} send={send} phone={p} still={still} selected={board.selected} />}
         {board.crowd.length > 0 && (
           <div data-pose-crowd={board.crowd.join('\n')} className={`text-amber-300/90 ${p ? 'text-[12px] leading-snug' : 'hidden'}`}>
             On top of each other in the scene view: {board.crowd.join(', ')}. Handles this close belong in separate groups.

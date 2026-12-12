@@ -511,7 +511,7 @@ public static partial class MCPTestBridge
         static void Spots(SaturaPoseKey key)
         {
             spots.Clear();
-            if (key == null) return;
+            if (key == null || _poseSliderSel == null) return;
             foreach (var g in key.Groups)
             {
                 if (g.Id != _poseGroup) continue;
