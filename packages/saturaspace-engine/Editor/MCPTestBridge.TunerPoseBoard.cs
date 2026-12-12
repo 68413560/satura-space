@@ -99,7 +99,7 @@ public static partial class MCPTestBridge
         try
         {
             var cam = b.Eye();
-            return cam != null && cam.isActiveAndEnabled ? cam : null;
+            return cam != null && cam.gameObject.activeInHierarchy ? cam : null;
         }
         catch (Exception)
         {

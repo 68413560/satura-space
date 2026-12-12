@@ -72,7 +72,7 @@ public static partial class MCPTestBridge
         try
         {
             var c = b != null && b.Eye != null ? b.Eye() : null;
-            return c != null && c.isActiveAndEnabled ? c : null;
+            return c != null && c.gameObject.activeInHierarchy ? c : null;
         }
         catch (Exception)
         {
