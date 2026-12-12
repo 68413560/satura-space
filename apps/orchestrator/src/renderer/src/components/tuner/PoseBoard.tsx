@@ -420,6 +420,19 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
   const key = board.keys.find((k) => k.id === board.key) ?? null
   const group = key?.groups.find((g) => g.id === board.group) ?? null
   const [moreShown, setMoreShown] = useState(false)
+  const selectedNow = !p && board.selected ? board.selected : ''
+  useEffect(() => {
+    if (!selectedNow) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || t.closest('.xterm'))) return
+      e.preventDefault()
+      void send({ op: 'select', id: '' })
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [selectedNow, send])
   const moreGroups = key?.groups.filter((g) => g.more) ?? []
   const moreOpen = moreShown || !!group?.more
   const playable = !!board.scenario
