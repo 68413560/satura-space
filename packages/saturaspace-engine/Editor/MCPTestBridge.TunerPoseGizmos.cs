@@ -51,7 +51,7 @@ public static partial class MCPTestBridge
             public Color c;
             public SaturaPoseFrame f;
             public object val;
-            public bool ok, behind, shown, laid, flat;
+            public bool ok, behind, shown, laid, flat, dot;
             public int slot;
             public Vector3 anchor, normal;
             public Vector2 gui, pivot;
@@ -379,6 +379,8 @@ public static partial class MCPTestBridge
             return best;
         }
 
+        static bool picking;
+
         static float Big(Item it) => it.h.Id == selId || (drag != null && drag.id == it.h.Id) ? 1.6f : 1f;
 
         static bool Focused(Item it) => hover != null ? hover == it : it.h.Id == selId;
@@ -410,7 +412,18 @@ public static partial class MCPTestBridge
             items.AddRange(fresh);
             if (drag != null && !items.Any(i => i.h.Id == drag.id)) drag = null;
             movers = items.Count(i => i.h.Kind == SaturaPoseKind.Point || i.h.Kind == SaturaPoseKind.Transform);
-            foreach (var it in items) Place(it);
+            picking = !items.Any(i => i.h.Id == selId);
+            foreach (var it in items)
+            {
+                Place(it);
+                if (!picking || !it.ok) continue;
+                var at = it.h.Kind == SaturaPoseKind.Direction || it.h.Kind == SaturaPoseKind.Angle ? it.f.Origin : it.anchor;
+                it.dot = true;
+                it.anchor = at;
+                it.parts.Clear();
+                it.parts.Add(new Part { name = "main", at = at, r = 12f });
+                it.gui = HandleUtility.WorldToGUIPoint(at);
+            }
             _poseKnobs.Clear();
             foreach (var it in items)
             {
@@ -1053,6 +1066,11 @@ public static partial class MCPTestBridge
             bool grip = part == "main" || part == "tag";
             float knob = grip ? 8.5f : focus ? 7.5f : 6.5f;
             var kc = c;
+            if (it.dot)
+            {
+                Knob(it.anchor, hot ? 8f : 6f, c, hot);
+                return;
+            }
             switch (h.Kind)
             {
                 case SaturaPoseKind.Point:
@@ -1481,6 +1499,11 @@ public static partial class MCPTestBridge
                     selId = hover.h.Id;
                     _poseSliderSel = null;
                     _poseSent.Clear();
+                    if (hover.dot)
+                    {
+                        ev.Use();
+                        break;
+                    }
                     if (hoverPart == "tag" && again)
                     {
                         Deselect();
