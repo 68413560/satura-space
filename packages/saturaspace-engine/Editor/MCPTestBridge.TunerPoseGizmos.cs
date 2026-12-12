@@ -37,6 +37,7 @@ public static partial class MCPTestBridge
     {
         sealed class Part
         {
+            public int third = -1;
             public string name;
             public Vector3 at, from, axis;
             public float r, radius;
@@ -308,6 +309,8 @@ public static partial class MCPTestBridge
             var l = Quaternion.Inverse(f.Rotation) * (world - f.Origin);
             return new Vector3(l.x / Or1(f.Scale.x), l.y / Or1(f.Scale.y), l.z / Or1(f.Scale.z));
         }
+
+        static Vector3 MoveAxis(SaturaPoseFrame f, string axes, int i) => axes.Length == 3 ? Unit(i) : Axis(f, i);
 
         static Vector3 Axis(SaturaPoseFrame f, int i) => f.Rotation * (Unit(i) * (f.Scale[i] < 0f ? -1f : 1f));
 
@@ -596,36 +599,38 @@ public static partial class MCPTestBridge
                     var p = tr ? h.Target.position : Local(f, (Vector3)it.val);
                     float u = Px(p);
                     string axes = tr ? "xyz" : h.AxesText ?? "xyz";
-                    bool open = movers <= 4 || Opens(h.Id);
                     it.anchor = p;
-                    it.parts.Add(new Part { name = "main", at = p, r = 14f });
+                    it.parts.Add(new Part { name = "main", at = p, r = 9f });
                     foreach (char a in axes)
                     {
                         int ai = "xyz".IndexOf(a);
                         if (ai < 0) continue;
-                        var dir = Axis(f, ai);
-                        it.arms.Add(HandleUtility.WorldToGUIPoint(p + dir * u * 54f));
-                        if (open) it.parts.Add(new Part { name = a.ToString(), at = p + dir * u * 50f, from = p + dir * u * 14f, r = 10f, line = true });
+                        var dir = MoveAxis(f, axes, ai);
+                        it.arms.Add(HandleUtility.WorldToGUIPoint(p + dir * u * 60f));
+                        it.parts.Add(new Part { name = a.ToString(), at = p + dir * u * 56f, from = p + dir * u * 8f, r = 10f, line = true });
                     }
-                    if (!tr && axes.Length == 2 && Opens(h.Id))
-                    {
-                        int i0 = "xyz".IndexOf(axes[0]), i1 = "xyz".IndexOf(axes[1]);
-                        if (i0 >= 0 && i1 >= 0 && i0 != i1)
+                    for (int i0 = 0; i0 < 3; i0++)
+                        for (int i1 = i0 + 1; i1 < 3; i1++)
                         {
-                            Vector3 a0 = Axis(f, i0) * u, a1 = Axis(f, i1) * u;
-                            it.parts.Add(new Part { name = "plane", at = p + (a0 + a1) * 19f, r = 10f, quad = new[] { p + (a0 + a1) * 12f, p + a0 * 26f + a1 * 12f, p + (a0 + a1) * 26f, p + a0 * 12f + a1 * 26f } });
+                            if (axes.IndexOf("xyz"[i0]) < 0 || axes.IndexOf("xyz"[i1]) < 0) continue;
+                            Vector3 a0 = MoveAxis(f, axes, i0) * u, a1 = MoveAxis(f, axes, i1) * u;
+                            it.parts.Add(new Part { name = "plane", third = 3 - i0 - i1, at = p + (a0 + a1) * 15f, r = 9f, quad = new[] { p + (a0 + a1) * 9f, p + a0 * 21f + a1 * 9f, p + (a0 + a1) * 21f, p + a0 * 9f + a1 * 21f } });
                         }
-                    }
                     if (tr && (movers <= 3 || Opens(h.Id)))
                         for (int i = 0; i < 3; i++)
                             it.parts.Add(new Part { name = "r" + "xyz"[i], at = p, axis = h.Target.rotation * Unit(i), radius = u * 66f, r = 8f, ring = true });
                     break;
                 }
                 case SaturaPoseKind.Direction:
+                {
                     it.anchor = DirTip(f, (Vector3)it.val, DirLength(f));
-                    it.parts.Add(new Part { name = "main", at = it.anchor, r = 15f });
+                    it.parts.Add(new Part { name = "main", at = it.anchor, r = 0f });
                     it.arms.Add(HandleUtility.WorldToGUIPoint(f.Origin));
+                    float ru = Px(f.Origin) * 50f;
+                    for (int i = 0; i < 3; i++)
+                        it.parts.Add(new Part { name = "r" + "xyz"[i], at = f.Origin, axis = Unit(i), radius = ru, r = 8f, ring = true });
                     break;
+                }
                 case SaturaPoseKind.Angle:
                 {
                     it.anchor = AngleAt(f, Num(it.val));
@@ -872,12 +877,12 @@ public static partial class MCPTestBridge
                     if (part != null && part.Length == 2 && part[0] == 'r') how = "Drag this ring to rotate around " + char.ToUpperInvariant(part[1]);
                     else if (part != null && part.Length == 1) how = "Drag this arrow to move along " + part.ToUpperInvariant() + " only";
                     else if (part == "plane") how = "Drag the square to move in the " + axes.ToUpperInvariant() + " plane";
-                    else how = "Drag the knob to move it " + free + ", an arrow to move along one axis" + (tr ? ", a ring to rotate" : ". The dotted lines lead back to its zero, the cross" + from);
+                    else how = "Drag the centre square to move it " + free + ", an arrow along one axis, a square in a plane" + (tr ? ", a ring to rotate" : "");
                     break;
                 }
                 case SaturaPoseKind.Direction:
                     kind = "Direction";
-                    how = "Drag the arrowhead to turn the arrow around its pivot, the small ring" + from + ". \u2194 is the turn sideways from the dotted zero line, \u2195 the lift from the level circle";
+                    how = part != null && part.Length == 2 && part[0] == 'r' ? "Drag this ring to turn the arrow around " + char.ToUpperInvariant(part[1]) : "Drag a ring to turn the arrow around that axis";
                     break;
                 case SaturaPoseKind.Angle:
                     kind = "Angle";
@@ -1046,19 +1051,6 @@ public static partial class MCPTestBridge
                 {
                     var p = it.anchor;
                     float u = Px(p);
-                    if (focus && h.Kind == SaturaPoseKind.Point)
-                    {
-                        var v = (Vector3)it.val;
-                        var a = f.Origin;
-                        for (int i = 0; i < 3; i++)
-                        {
-                            var b = a + f.Rotation * (Unit(i) * (v[i] * f.Scale[i]));
-                            if ((b - a).sqrMagnitude > 1e-10f) Dotted(a, b, A(AxisColor[i], 0.85f));
-                            a = b;
-                        }
-                        Cross(f.Origin, Ink, 5f);
-                        Say(f.Origin, string.IsNullOrEmpty(h.FromText) ? "0" : h.FromText, Ink, new Vector2(0f, 13f));
-                    }
                     foreach (var a in it.parts)
                     {
                         bool on = part == a.name;
@@ -1077,9 +1069,7 @@ public static partial class MCPTestBridge
                         }
                         else if (a.quad != null)
                         {
-                            string axes = h.AxesText ?? "xyz";
-                            int third = "xyz".IndexOf("xyz".Replace(axes[0].ToString(), "").Replace(axes[1].ToString(), ""));
-                            var col = AxisColor[Mathf.Clamp(third, 0, 2)];
+                            var col = AxisColor[Mathf.Clamp(a.third, 0, 2)];
                             Handles.color = Color.white;
                             Handles.DrawSolidRectangleWithOutline(a.quad, A(col, on ? 0.5f : 0.16f), on ? Lit(col) : A(col, 0.85f));
                         }
@@ -1092,7 +1082,13 @@ public static partial class MCPTestBridge
                             Cone(a.at - dir * u * 4f, dir, on ? 14f : 11f, col);
                         }
                     }
-                    Knob(p, knob, kc, grip);
+                    {
+                        bool on = part == "main";
+                        float s = u * 4.5f;
+                        Vector3 r = cam.transform.right * s, up = cam.transform.up * s;
+                        Handles.color = Color.white;
+                        Handles.DrawSolidRectangleWithOutline(new[] { p - r - up, p + r - up, p + r + up, p - r + up }, on ? A(Color.white, 0.9f) : A(Ink, 0.35f), on ? Color.white : A(Ink, 0.9f));
+                    }
                     break;
                 }
                 case SaturaPoseKind.Direction:
@@ -1100,25 +1096,24 @@ public static partial class MCPTestBridge
                     var tip = it.anchor;
                     var o = f.Origin;
                     var dir = (tip - o).normalized;
-                    float u = Px(tip), length = DirLength(f);
-                    if (focus)
+                    float u = Px(tip);
+                    foreach (var a in it.parts)
                     {
-                        var v = (Vector3)it.val;
-                        float len = v.magnitude;
-                        float turn = len < 1e-6f ? 0f : Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg, lift = len < 1e-6f ? 0f : Mathf.Asin(Mathf.Clamp(v.y / len, -1f, 1f)) * Mathf.Rad2Deg;
-                        Circle(o, ViewDir(o), length, A(c, 0.22f), 1f);
-                        Sweep(f, length, -180f, 0f, 0f, 0f, A(c, 0.4f), 1f);
-                        Sweep(f, length, 0f, 0f, 180f, 0f, A(c, 0.4f), 1f);
-                        Dotted(o, DirAt(f, 0f, 0f, length * 1.12f), A(Ink, 0.8f));
-                        if (Mathf.Abs(lift) > 0.5f) Dotted(o, DirAt(f, turn, 0f, length), A(c, 0.7f));
-                        Sweep(f, length, 0f, 0f, turn, 0f, A(c, 0.95f), 2f);
-                        Sweep(f, length, turn, 0f, turn, lift, A(c, 0.95f), 2f);
-                        Say(DirAt(f, 0f, 0f, length * 1.12f), string.IsNullOrEmpty(h.FromText) ? "0\u00B0" : h.FromText, Ink, Away(o, DirAt(f, 0f, 0f, length), 9f));
+                        if (!a.ring) continue;
+                        bool on = part == a.name;
+                        var col = AxisColor["xyz".IndexOf(a.name[1])];
+                        var view = ViewDir(a.at);
+                        var prev = RingAt(a, 0f);
+                        for (int i = 1; i <= 48; i++)
+                        {
+                            var next = RingAt(a, i * 7.5f);
+                            bool front = Vector3.Dot((prev + next) * 0.5f - a.at, view) <= 0f;
+                            Line(prev, next, on ? A(Lit(col), front ? 1f : 0.45f) : A(col, front ? 0.9f : 0.25f), on ? 4f : front ? 2.5f : 1.5f);
+                            prev = next;
+                        }
                     }
-                    Line(o, tip - dir * u * 9f, grip ? Lit(c) : c, grip ? 4.5f : focus ? 3.5f : 3f);
-                    Cone(tip - dir * u * 5f, dir, grip ? 17f : focus ? 14f : 13f, grip ? Lit(c) : c);
-                    Circle(o, ViewDir(o), Px(o) * 4f, A(Color.black, 0.5f), 3.5f);
-                    Circle(o, ViewDir(o), Px(o) * 4f, c, 1.5f);
+                    Line(o, tip - dir * u * 9f, c, focus ? 3.5f : 3f);
+                    Cone(tip - dir * u * 5f, dir, focus ? 14f : 13f, c);
                     break;
                 }
                 case SaturaPoseKind.Angle:
@@ -1383,10 +1378,11 @@ public static partial class MCPTestBridge
                     string axes = tr ? "xyz" : h.AxesText ?? "xyz";
                     if (d.part == "main" || d.part == "plane")
                     {
-                        var n = axes.Length == 2 ? Axis(f, "xyz".IndexOf("xyz".Replace(axes[0].ToString(), "").Replace(axes[1].ToString(), ""))) : cam.transform.forward;
+                        var pl = d.part == "plane" ? it.parts.FirstOrDefault(x => x.name == "plane" && (x.at - d.startWorld).sqrMagnitude < 1e-12f) : null;
+                        var n = pl != null ? MoveAxis(f, axes, pl.third) : axes.Length == 2 ? Axis(f, "xyz".IndexOf("xyz".Replace(axes[0].ToString(), "").Replace(axes[1].ToString(), ""))) : cam.transform.forward;
                         if (!OnPlane(ray, n, d.startWorld, out at)) return false;
                     }
-                    else if (!Along(ray, d.startWorld, Axis(f, "xyz".IndexOf(d.part)), out at)) return false;
+                    else if (!Along(ray, d.startWorld, MoveAxis(f, axes, "xyz".IndexOf(d.part)), out at)) return false;
                     if (probe) return true;
                     var l = ToLocal(f, Local(f, d.startV) + at - d.grab);
                     var v = new Vector3(Round(l.x, 0.5f), Round(l.y, 0.5f), Round(l.z, 0.5f));
@@ -1394,6 +1390,18 @@ public static partial class MCPTestBridge
                         if (axes.IndexOf("xyz"[i]) < 0) v[i] = d.startV[i];
                     if (tr) PoseSetTransform(board, h, v, h.Target.localRotation, d.gesture);
                     else Put(it, v, d.gesture);
+                    return true;
+                }
+                case SaturaPoseKind.Direction when d.part.Length == 2 && d.part[0] == 'r':
+                {
+                    if (!OnPlane(ray, d.axis, d.startWorld, out at)) return false;
+                    if (probe) return true;
+                    float turn = Vector3.SignedAngle(d.grab - d.startWorld, at - d.startWorld, d.axis);
+                    var sv = d.startV.sqrMagnitude > 1e-12f ? d.startV : Vector3.forward;
+                    var signs = new Vector3(Mathf.Sign(Or1(f.Scale.x)), Mathf.Sign(Or1(f.Scale.y)), Mathf.Sign(Or1(f.Scale.z)));
+                    var world = f.Rotation * Vector3.Scale(sv, signs);
+                    var l = Vector3.Scale(Quaternion.Inverse(f.Rotation) * (Quaternion.AngleAxis(turn, d.axis) * world), signs);
+                    Put(it, new Vector3(Round(l.x, 0.5f), Round(l.y, 0.5f), Round(l.z, 0.5f)), d.gesture);
                     return true;
                 }
                 case SaturaPoseKind.Direction:
