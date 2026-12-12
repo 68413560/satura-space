@@ -524,6 +524,12 @@ public static partial class MCPTestBridge
         return error;
     }
 
+    static bool PoseGlobal(SaturaPoseBoard b)
+    {
+        try { return b.Global(); }
+        catch (Exception) { return true; }
+    }
+
     static string PoseSetRotation(SaturaPoseBoard b, SaturaPoseHandle h, Quaternion rotation, string gesture)
     {
         if (h == null || h.SetRotation == null) return "this handle does not turn";
@@ -743,6 +749,15 @@ public static partial class MCPTestBridge
             SessionState.SetBool(SS_POSE_EYE, _poseEye);
             return null;
         }
+        if (a.op == "global")
+        {
+            var lb = PoseBoardNow();
+            if (lb == null || lb.SetGlobal == null) return "this board has no layers";
+            try { lb.SetGlobal(a.flag); }
+            catch (Exception e) { return e.Message; }
+            PoseReapply(lb);
+            return null;
+        }
         if (a.op == "undo")
         {
             Undo.PerformUndo();
@@ -927,6 +942,7 @@ public static partial class MCPTestBridge
         sb.Append(",\"eye\":").Append(_poseEye ? "true" : "false");
         sb.Append(",\"eyeCan\":").Append(PoseBoardNow()?.Eye != null ? "true" : "false");
         sb.Append(",\"eyeAuto\":").Append(PoseBoardNow() is SaturaPoseBoard eb && eb.Eye != null && PoseEyeAuto(eb) ? "true" : "false");
+        sb.Append(",\"global\":").Append(PoseBoardNow() is SaturaPoseBoard gb && gb.Global != null ? PoseGlobal(gb) ? "true" : "false" : "null");
         PoseSteps(out int undoSteps, out int redoSteps);
         sb.Append(",\"undo\":").Append(undoSteps.ToString(Inv)).Append(",\"redo\":").Append(redoSteps.ToString(Inv));
         sb.Append(",\"dirty\":").Append(PoseDirty() ? "true" : "false");
