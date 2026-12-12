@@ -110,6 +110,8 @@ public sealed class SaturaPoseHandle
     public Action<object> Set;
     public Func<string> Readout;
     public Action<bool> Changed;
+    public Func<float> Influence;
+    public Action<float> SetInfluence;
     public UnityEngine.Object[] Owners = new UnityEngine.Object[0];
     public Transform Target;
     public string ShotKey;
@@ -177,6 +179,13 @@ public sealed class SaturaPoseHandle
     public SaturaPoseHandle Motion()
     {
         InMotion = true;
+        return this;
+    }
+
+    public SaturaPoseHandle Weighted(Func<float> influence, Action<float> setInfluence)
+    {
+        Influence = influence;
+        SetInfluence = setInfluence;
         return this;
     }
 

@@ -59,13 +59,14 @@ A staging script can declare key poses. They show as a `Poses` row in the Stagin
 
 The first rule of the pose board: every handle shows its effect on the pose at once. A drag, Undo and Redo put the pose on again in the same frame, in Edit Mode and Play Mode, held, paused or playing. A value with no visible effect is a bug: the editor logs a `[poses]` warning (the user does not see it). The board's check button (`staging.poseCheck`) changes every value to its far end for a moment on its key and lists the ones that move the pose less than 3 mm. Ship a board only when the check is clean.
 
-The user poses with IK, group by group, and reads nothing. Build every key as a few groups of 3D handles on the body:
+The user poses with IK points, group by group, and reads nothing. Build every key as a few groups of IK points on the bones:
 
-- IK handles only. Each group is the effectors of one body part or tool: where the hand or fist goes (`Point`), where the elbow, the tip or the fingers point (`Direction`), how far the hips lunge or the thumb stands out (`Distance`), a turn round a joint (`Angle`). The user drags them and the pose follows. Points show as the standard move arrows and directions as the standard rotate rings.
-- No sliders for poses, no warnings for the user. A pose is set only by dragging IK handles; never put a `Number` or `Toggle` into a staging prefab's poses for something that is a pose. Sliders are for the rare value that is not a pose at all, and the desktop board does not show them, nor slider dots, nor warning lines. Times go on the strip.
-- Only what applies here. A key offers the values of what the character does in this staging: no knife values on a pickaxe, no first-person values in third person.
-- Few groups. A key shows three to five groups; the rest goes behind More with `group.More()`.
-- Every handle moves the pose on its key. Run `staging.poseCheck` yourself and read the `[poses]` lines in the editor log: drop or move what moves nothing. The user never sees these.
+- IK points with influence, and nothing else. On every key, put a point on each joint the user may want to place: hands, elbows, hips, chest, head, feet, knees. You decide which joints a key offers and how they are grouped (right arm, left arm, body, head, legs). A point sits on its joint as the animation leaves it, its value is the move from there (in the character's or the view's space), and `.Weighted(get, set)` gives it an influence: the share of the way the joint goes. Its tag reads `Right hand 100%`; dragging the tag sideways changes the influence. A dragged point at 0% goes to 100%.
+- Points are exact. Solve the joint onto the point (two-bone IK for arms and legs, a turn for the chest and the head) and, when the user drops a point where the joint cannot go, keep it where the joint really goes: on the arm's reach, on the circle an elbow can swing on. A point never floats away from its joint.
+- A tool in the hand is one point: where it sits relative to the hand. On a contact pose (a pickaxe's hit) the contact stays: the hand point turns the tool about it.
+- No rings, no angles, no sliders, no warnings. Never put a `Number`, `Toggle`, `Angle` or `Direction` into a staging prefab's poses for something that is a pose. Times go on the strip.
+- Only what applies here. A key offers the joints that move in this staging: no legs in first person, no hand point where the hand is held on a handle or a contact.
+- Every point moves the pose on its key. Run `staging.poseCheck` yourself and read the `[poses]` lines in the editor log. The user never sees these.
 - Camera groups: `group.ThroughEye()` makes the scene view look through `b.Eye` while the group is chosen and replays its `.OnChange` effect.
 
 Declare them in `Poses`, inside the guard:
@@ -95,7 +96,7 @@ k.Time("Swing", "wind.time");                     // seconds of the move into th
 k.Group("body", "Body").Angle("Lean", "wind.lean", 0, 45, hips);
 ```
 
-Values you set in space are handles in the scene view: `Point`, `Direction`, `Angle`, `Distance`, `Surface` and `Move`. `Number` and `Toggle` are not shown on the desktop board (the phone still lists them as rows): give the user a handle on the body instead.
+Values you set in space are handles in the scene view: `Point` (move arrows), `Direction` and `Angle` (rotate rings), `Distance` (one move arrow), `Surface` and `Move`. Poses use `Point` only, as IK points. `Number` and `Toggle` are not shown on the desktop board (the phone still lists them as rows).
 
 The scene view shows one subgroup's handles at a time; the user switches subgroups in the panel, the camera moves onto what that subgroup changes. Picking a key, a subgroup or a staging clears the Tuner's object selection. A handle the user selects hides every other handle and dot until it is let go (a click on empty space, Esc, another subgroup or key). Handles that sit close together on screen go into separate subgroups, so they never cover each other: two knobs a finger apart, two angles on one arc, two distances along one ray. The board logs a `[poses]` warning for handles that do.
 
@@ -107,7 +108,7 @@ var aim = top.Group("aim", "Pickaxe aim", "#74C0FC");
 aim.Direction("Tip points", "wind.tip", hand);                // starts at the fist knob: its own subgroup
 ```
 
-- Every handle takes `get, set` lambdas in place of the path. `.Hint(text)`, `.From(text)` (what its zero is, shown at the zero mark), `.Unit(unit, scale)`, `.Range(min, max)`, `.Says(() => text)`, `.OnChange(final => ...)` and `.Records(objects)` refine one.
+- Every handle takes `get, set` lambdas in place of the path; an IK point adds `.Weighted(() => influence, v => influence = v)`. `.Hint(text)`, `.From(text)` (what its zero is, shown at the zero mark), `.Unit(unit, scale)`, `.Range(min, max)`, `.Says(() => text)`, `.OnChange(final => ...)` and `.Records(objects)` refine one.
 - `Move(transform)` moves and rotates a Transform in place, `Surface(marker)` drags a marker over colliders, `group.Button(label, action)` adds a button.
 - Undo and Save cover the bound object, what `Records` names, and the posed transforms. Save writes the changed assets and, in Edit Mode, the scenes that hold changed objects; Play Mode changes to scene objects are not kept.
 - Labels and hints can be in the user's language. Keep them short: a handle label is a few words, the hint carries the rest.

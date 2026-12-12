@@ -524,6 +524,23 @@ public static partial class MCPTestBridge
         return error;
     }
 
+    static string PoseSetInfluence(SaturaPoseBoard b, SaturaPoseHandle h, float influence, string gesture)
+    {
+        if (h == null || h.SetInfluence == null) return "this handle has no influence";
+        var owners = PoseLive(h.Owners);
+        PoseBefore(owners, gesture, h.Label);
+        string error = null;
+        try { h.SetInfluence(Mathf.Clamp01(influence)); }
+        catch (Exception e)
+        {
+            var inner = e is TargetInvocationException && e.InnerException != null ? e.InnerException : e;
+            error = h.Label + ": " + inner.Message;
+        }
+        PoseTouch(owners);
+        PoseReapply(b);
+        return error;
+    }
+
     static void PoseSetTransform(SaturaPoseBoard b, SaturaPoseHandle h, Vector3 localPosition, Quaternion localRotation, string gesture)
     {
         var t = h.Target;

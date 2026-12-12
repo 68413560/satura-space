@@ -666,7 +666,13 @@ public static partial class MCPTestBridge
                         it.f = f;
                     }
                     it.anchor = RayAt(f, Num(it.val));
-                    it.parts.Add(new Part { name = "main", at = it.anchor, r = 14f });
+                    it.parts.Add(new Part { name = "main", at = it.anchor, r = h.IsThreshold ? 14f : 9f });
+                    if (!h.IsThreshold)
+                    {
+                        float ud = Px(it.anchor) * Big(it);
+                        var dd = f.Rotation * Vector3.forward * Mathf.Sign(Or1(f.Scale.x));
+                        it.parts.Add(new Part { name = "z", at = it.anchor + dd * ud * 56f, from = it.anchor + dd * ud * 8f, r = 10f, line = true });
+                    }
                     it.arms.Add(HandleUtility.WorldToGUIPoint(f.Origin));
                     it.arms.Add(HandleUtility.WorldToGUIPoint(RayAt(f, h.Min)));
                     it.arms.Add(HandleUtility.WorldToGUIPoint(RayAt(f, h.Max)));
@@ -793,7 +799,7 @@ public static partial class MCPTestBridge
                 it.shown = _poseLabels || Opens(h.Id);
                 if (!it.shown) continue;
                 it.name = h.Label != null && h.Label.Length > 30 ? h.Label.Substring(0, 29).TrimEnd() + "\u2026" : h.Label ?? "";
-                it.value = Format(h, it.val);
+                it.value = h.Influence != null ? Pct(h) : Format(h, it.val);
                 it.valueW = it.value.Length > 0 ? ValueWidth(it) : 0f;
                 float w = 13f + TW(it.name, small) + (it.valueW > 0f ? 6f + it.valueW : 0f) + 9f, hgt = 18f;
                 int side = (it.gui.x < middle ? it.gui.x - 18f - w > 4f : it.gui.x + 18f + w > viewW - 4f) ? 1 : 0;
@@ -839,6 +845,18 @@ public static partial class MCPTestBridge
                 it.tag = r;
                 placed.Add(r);
             }
+        }
+
+        static float Pct01(SaturaPoseHandle h)
+        {
+            try { return Mathf.Clamp01(h.Influence()); }
+            catch (Exception) { return 1f; }
+        }
+
+        static string Pct(SaturaPoseHandle h)
+        {
+            try { return Mathf.RoundToInt(Mathf.Clamp01(h.Influence()) * 100f) + "%"; }
+            catch (Exception) { return ""; }
         }
 
         static string N(float v, int digits) => v.ToString("F" + digits, CultureInfo.InvariantCulture).Replace("-", "\u2212");
@@ -1190,8 +1208,14 @@ public static partial class MCPTestBridge
                     if (!h.IsThreshold)
                     {
                         float ua = Px(it.anchor) * Big(it);
-                        Line(o, it.anchor - dir * ua * 6f, grip ? Lit(c) : A(c, focus ? 1f : 0.85f), grip ? 4f : 3f);
-                        Cone(it.anchor - dir * ua * 4f, dir, (grip ? 14f : 11f) * Big(it), grip ? Lit(c) : c);
+                        bool onZ = part == "z";
+                        var zc = onZ ? Lit(c) : A(c, focus ? 1f : 0.85f);
+                        Line(it.anchor + dir * ua * 8f, it.anchor + dir * ua * 50f, zc, onZ ? 4f : focus ? 3f : 2.5f);
+                        Cone(it.anchor + dir * ua * 52f, dir, (onZ ? 14f : 11f) * Big(it), zc);
+                        float sq = ua * 4.5f;
+                        Vector3 sr = cam.transform.right * sq, su = cam.transform.up * sq;
+                        Handles.color = Color.white;
+                        Handles.DrawSolidRectangleWithOutline(new[] { it.anchor - sr - su, it.anchor + sr - su, it.anchor + sr + su, it.anchor - sr + su }, grip ? A(Color.white, 0.9f) : A(Ink, 0.35f), grip ? Color.white : A(Ink, 0.9f));
                         break;
                     }
                     Knob(it.anchor, knob, kc, grip);
@@ -1304,6 +1328,7 @@ public static partial class MCPTestBridge
                 if (!it.ok || it.behind || !it.shown) continue;
                 var r = it.tag;
                 var h = it.h;
+                if (h.Influence != null) EditorGUIUtility.AddCursorRect(r, MouseCursor.ResizeHorizontal);
                 var c = it.c;
                 bool hot = hover == it, sel = hot || h.Id == selId;
                 Vector2 near = new Vector2(Mathf.Clamp(it.gui.x, r.x + r.height / 2f, r.xMax - r.height / 2f), Mathf.Clamp(it.gui.y, r.y, r.yMax));
@@ -1361,6 +1386,15 @@ public static partial class MCPTestBridge
             var it = items.FirstOrDefault(i => i.h.Id == d.id);
             if (it == null) return false;
             var h = it.h;
+            if (d.part == "tag")
+            {
+                at = it.anchor;
+                if (probe || h.SetInfluence == null) return true;
+                float w = Mathf.Clamp01(Mathf.Round((d.startF + (mouse.x - d.down.x) / 200f) * 100f) / 100f);
+                var werr = PoseSetInfluence(board, h, w, d.gesture);
+                if (werr != null) _poseError = werr;
+                return true;
+            }
             var f = it.f;
             var ray = HandleUtility.GUIPointToWorldRay(mouse);
             switch (h.Kind)
@@ -1504,13 +1538,14 @@ public static partial class MCPTestBridge
                         ev.Use();
                         break;
                     }
-                    if (hoverPart == "tag" && again)
+                    bool scrub = hoverPart == "tag" && hover.h.Influence != null;
+                    if (hoverPart == "tag" && again && !scrub)
                     {
                         Deselect();
                         ev.Use();
                         break;
                     }
-                    if (hoverPart != "tag")
+                    if (hoverPart != "tag" || scrub)
                     {
                         var part = hover.parts.FirstOrDefault(p => p.name == hoverPart);
                         drag = new Drag
@@ -1519,14 +1554,14 @@ public static partial class MCPTestBridge
                             part = hoverPart,
                             gesture = PoseNewGesture(),
                             startV = hover.val is Vector3 v ? v : Vector3.zero,
-                            startF = Num(hover.val),
+                            startF = scrub ? Pct01(hover.h) : Num(hover.val),
                             startWorld = part != null ? part.at : hover.anchor,
                             axis = part != null && part.ring ? part.axis.normalized : Vector3.up,
                             startRot = hover.h.Target != null ? hover.h.Target.rotation : Quaternion.identity,
                             wasSelected = again,
                             down = mouse
                         };
-                        drag.grab = Solve(true, out var first) ? first : drag.startWorld;
+                        drag.grab = scrub ? hover.anchor : Solve(true, out var first) ? first : drag.startWorld;
                         GUIUtility.hotControl = ControlId;
                     }
                     ev.Use();
