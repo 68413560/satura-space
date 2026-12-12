@@ -698,6 +698,17 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
                 </button>
               )
             })}
+            {!p && board.selected && (
+              <button
+                type="button"
+                data-pose-btn="show-all"
+                onClick={() => send({ op: 'select', id: '' })}
+                data-ti-tip="Only this handle shows in the scene view. Click to show the whole group again (or Esc, or a click on empty space in the view)."
+                className={`${ch} bg-white/15 text-ink hover:bg-white/25`}
+              >
+                <span>Show all</span>
+              </button>
+            )}
             {!p && moreGroups.length > 0 && (
               <button
                 type="button"

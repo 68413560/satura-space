@@ -63,6 +63,8 @@ public static partial class MCPTestBridge
 
         sealed class Drag
         {
+            public bool wasSelected, moved;
+            public Vector2 down;
             public string id, part, gesture;
             public Vector3 grab, startWorld, startV, axis;
             public Quaternion startRot;
@@ -191,7 +193,7 @@ public static partial class MCPTestBridge
                 Collect();
                 if (ev.type == EventType.Layout)
                 {
-                    if (hover != null || dotHover != null || drag != null)
+                    if (hover != null || dotHover != null || drag != null || selId != null || _poseSliderSel != null)
                     {
                         HandleUtility.AddControl(ControlId, 0f);
                         Quiet();
@@ -1474,10 +1476,23 @@ public static partial class MCPTestBridge
                         ev.Use();
                         break;
                     }
-                    selId = hover != null ? hover.h.Id : null;
+                    if (hover == null)
+                    {
+                        if (selId == null && _poseSliderSel == null) break;
+                        Deselect();
+                        ev.Use();
+                        break;
+                    }
+                    bool again = hover.h.Id == selId;
+                    selId = hover.h.Id;
                     _poseSliderSel = null;
                     _poseSent.Clear();
-                    if (hover == null) break;
+                    if (hoverPart == "tag" && again)
+                    {
+                        Deselect();
+                        ev.Use();
+                        break;
+                    }
                     if (hoverPart != "tag")
                     {
                         var part = hover.parts.FirstOrDefault(p => p.name == hoverPart);
@@ -1490,7 +1505,9 @@ public static partial class MCPTestBridge
                             startF = Num(hover.val),
                             startWorld = part != null ? part.at : hover.anchor,
                             axis = part != null && part.ring ? part.axis.normalized : Vector3.up,
-                            startRot = hover.h.Target != null ? hover.h.Target.rotation : Quaternion.identity
+                            startRot = hover.h.Target != null ? hover.h.Target.rotation : Quaternion.identity,
+                            wasSelected = again,
+                            down = mouse
                         };
                         drag.grab = Solve(true, out var first) ? first : drag.startWorld;
                         GUIUtility.hotControl = ControlId;
@@ -1499,13 +1516,22 @@ public static partial class MCPTestBridge
                     break;
                 case EventType.MouseDrag:
                     if (drag == null) break;
+                    if ((mouse - drag.down).magnitude > 3f) drag.moved = true;
+                    if (!drag.moved) { ev.Use(); break; }
                     Solve(false, out _);
                     ev.Use();
                     break;
                 case EventType.MouseUp:
                     if (drag == null) break;
                     var done = items.FirstOrDefault(i => i.h.Id == drag.id);
+                    bool toggle = drag.wasSelected && !drag.moved;
                     Release();
+                    if (toggle)
+                    {
+                        Deselect();
+                        ev.Use();
+                        break;
+                    }
                     if (done != null)
                     {
                         PoseChanged(done.h, true);
