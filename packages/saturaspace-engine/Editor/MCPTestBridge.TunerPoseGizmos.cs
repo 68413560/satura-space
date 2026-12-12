@@ -631,9 +631,10 @@ public static partial class MCPTestBridge
                             Vector3 a0 = MoveAxis(f, axes, i0) * u, a1 = MoveAxis(f, axes, i1) * u;
                             it.parts.Add(new Part { name = "p" + (3 - i0 - i1), third = 3 - i0 - i1, at = p + (a0 + a1) * 15f, r = 9f, quad = new[] { p + (a0 + a1) * 9f, p + a0 * 21f + a1 * 9f, p + (a0 + a1) * 21f, p + a0 * 9f + a1 * 21f } });
                         }
-                    if (tr && (movers <= 3 || Opens(h.Id)))
+                    var spin = tr ? movers <= 3 || Opens(h.Id) ? h.Target.rotation : (Quaternion?)null : Spin(h);
+                    if (spin is Quaternion sq)
                         for (int i = 0; i < 3; i++)
-                            it.parts.Add(new Part { name = "r" + "xyz"[i], at = p, axis = h.Target.rotation * Unit(i), radius = u * 66f, r = 8f, ring = true });
+                            it.parts.Add(new Part { name = "r" + "xyz"[i], at = p, axis = sq * Unit(i), radius = u * 66f, r = 8f, ring = true });
                     break;
                 }
                 case SaturaPoseKind.Direction:
@@ -881,6 +882,13 @@ public static partial class MCPTestBridge
                 it.tag = r;
                 placed.Add(r);
             }
+        }
+
+        static Quaternion? Spin(SaturaPoseHandle h)
+        {
+            if (h.Rotation == null || h.SetRotation == null) return null;
+            try { return h.Rotation(); }
+            catch (Exception) { return null; }
         }
 
         static float Pct01(SaturaPoseHandle h)
@@ -1439,12 +1447,19 @@ public static partial class MCPTestBridge
                 case SaturaPoseKind.Transform:
                 {
                     bool tr = h.Kind == SaturaPoseKind.Transform;
-                    if (tr && d.part.Length == 2)
+                    if ((tr || h.SetRotation != null) && d.part.Length == 2 && d.part[0] == 'r')
                     {
                         if (!OnPlane(ray, d.axis, d.startWorld, out at)) return false;
                         if (probe) return true;
                         float turn = Vector3.SignedAngle(d.grab - d.startWorld, at - d.startWorld, d.axis);
                         var world = Quaternion.AngleAxis(turn, d.axis) * d.startRot;
+                        if (!tr)
+                        {
+                            var rerr = PoseSetRotation(board, h, world, d.gesture);
+                            if (rerr != null) _poseError = rerr;
+                            PoseChanged(h, false);
+                            return true;
+                        }
                         var parent = h.Target.parent;
                         PoseSetTransform(board, h, h.Target.localPosition, parent != null ? Quaternion.Inverse(parent.rotation) * world : world, d.gesture);
                         return true;
@@ -1593,7 +1608,7 @@ public static partial class MCPTestBridge
                             startF = scrub ? Pct01(hover.h) : Num(hover.val),
                             startWorld = part != null ? part.at : hover.anchor,
                             axis = part != null && part.ring ? part.axis.normalized : Vector3.up,
-                            startRot = hover.h.Target != null ? hover.h.Target.rotation : Quaternion.identity,
+                            startRot = hover.h.Target != null ? hover.h.Target.rotation : Spin(hover.h) ?? Quaternion.identity,
                             wasSelected = again,
                             down = mouse
                         };

@@ -112,6 +112,8 @@ public sealed class SaturaPoseHandle
     public Action<bool> Changed;
     public Func<float> Influence;
     public Action<float> SetInfluence;
+    public Func<Quaternion> Rotation;
+    public Action<Quaternion> SetRotation;
     public UnityEngine.Object[] Owners = new UnityEngine.Object[0];
     public Transform Target;
     public string ShotKey;
@@ -186,6 +188,13 @@ public sealed class SaturaPoseHandle
     {
         Influence = influence;
         SetInfluence = setInfluence;
+        return this;
+    }
+
+    public SaturaPoseHandle Turns(Func<Quaternion> rotation, Action<Quaternion> setRotation)
+    {
+        Rotation = rotation;
+        SetRotation = setRotation;
         return this;
     }
 
