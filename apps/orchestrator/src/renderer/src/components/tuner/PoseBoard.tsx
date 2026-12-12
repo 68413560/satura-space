@@ -577,7 +577,7 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
           <span>{board.dirty ? 'Save' : 'Saved'}</span>
         </button>
         {board.keys.length > 0 && (
-          <button type="button" data-pose-btn="check" className={iconBtn} disabled={check.running} onClick={() => send({ op: 'check' })} data-ti-tip={checkTip}>
+          <button type="button" data-pose-btn="check" className={`${iconBtn} hidden`} disabled={check.running} onClick={() => send({ op: 'check' })} data-ti-tip={checkTip}>
             <ScanEye className="h-3 w-3" />
           </button>
         )}
@@ -754,7 +754,7 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
           </div>
         )}
         {(check.running || check.text) && (
-          <div data-pose-check-text={check.text} className={`flex flex-col gap-1 ${p ? 'text-[12px] leading-snug' : 'leading-[14px]'} text-ink-2`}>
+          <div data-pose-check-text={check.text} className={`flex-col gap-1 ${p ? 'flex text-[12px] leading-snug' : 'hidden'} text-ink-2`}>
             {check.running && (
               <div className="h-[3px] w-full overflow-hidden rounded-full bg-white/10">
                 <div className="h-full rounded-full bg-sky-400/80 transition-[width]" style={{ width: `${check.total > 0 ? Math.round((check.done / check.total) * 100) : 0}%` }} />

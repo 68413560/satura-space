@@ -634,7 +634,8 @@ public static partial class MCPTestBridge
                 case SaturaPoseKind.Angle:
                 {
                     it.anchor = AngleAt(f, Num(it.val));
-                    it.parts.Add(new Part { name = "main", at = it.anchor, r = 14f });
+                    it.parts.Add(new Part { name = "main", at = it.anchor, r = 10f });
+                    it.parts.Add(new Part { name = "turn", at = f.Origin, axis = f.Rotation * Vector3.up, radius = Mathf.Abs(Mathf.Abs(f.Scale.x) < 1e-6f ? 0.15f : f.Scale.x), r = 8f, ring = true });
                     it.arms.Add(HandleUtility.WorldToGUIPoint(f.Origin));
                     float lo = Mathf.Min(Mathf.Min(h.Min, h.Max), 0f), hi = Mathf.Max(Mathf.Max(h.Min, h.Max), 0f);
                     int n = Mathf.Clamp(Mathf.CeilToInt((hi - lo) / 30f), 1, 12);
@@ -929,6 +930,12 @@ public static partial class MCPTestBridge
             return d.sqrMagnitude < 1e-6f ? new Vector2(0f, points) : d.normalized * points;
         }
 
+        static void Disc3(Vector3 p, Color c)
+        {
+            Handles.color = Tone(c);
+            Handles.DrawSolidDisc(p, ViewDir(p), Px(p) * 3f);
+        }
+
         static void Cone(Vector3 p, Vector3 dir, float points, Color c)
         {
             if (dir.sqrMagnitude < 1e-10f) return;
@@ -1120,34 +1127,22 @@ public static partial class MCPTestBridge
                 {
                     float val = Num(it.val);
                     var o = f.Origin;
-                    if (focus)
+                    var turn = it.parts.FirstOrDefault(x => x.name == "turn");
+                    if (turn != null)
                     {
-                        var zero = AngleAt(f, 0f);
-                        var ahead = AngleAt(f, 1f);
-                        var n = f.Rotation * Vector3.up;
-                        float radius = (zero - o).magnitude, sign = Vector3.Dot(Vector3.Cross(n, zero - o), ahead - zero) >= 0f ? 1f : -1f;
-                        Handles.color = A(c, 0.1f);
-                        Handles.DrawSolidArc(o, n, zero - o, val * sign, radius);
-                        Arc(f, h.Min, h.Max, A(c, 0.5f), 1.5f);
-                        float span = Mathf.Abs(h.Max - h.Min), step = span <= 45f ? 5f : span <= 120f ? 15f : span <= 240f ? 30f : 45f;
-                        for (float a = Mathf.Ceil(Mathf.Min(h.Min, h.Max) / step) * step; a <= Mathf.Max(h.Min, h.Max) + 0.01f; a += step)
+                        bool on = part == "turn" || part == "main" || grip;
+                        var view = ViewDir(o);
+                        var prev = RingAt(turn, 0f);
+                        for (int i = 1; i <= 48; i++)
                         {
-                            var at = AngleAt(f, a);
-                            Tick(at, (at - o).normalized, 2.5f, A(c, 0.6f), 1.5f);
+                            var next = RingAt(turn, i * 7.5f);
+                            bool front = Vector3.Dot((prev + next) * 0.5f - o, view) <= 0f;
+                            Line(prev, next, on ? A(Lit(c), front ? 1f : 0.45f) : A(c, front ? 0.9f : 0.3f), on ? 4f : front ? 2.5f : 1.5f);
+                            prev = next;
                         }
-                        foreach (float end in new[] { h.Min, h.Max })
-                        {
-                            var at = AngleAt(f, end);
-                            Tick(at, (at - o).normalized, 5.5f, A(c, 0.95f), 2f);
-                            if (Mathf.Abs(end) > 0.01f && span < 359f) Say(at, N(end, 0) + "\u00B0", c, Away(o, at, 15f));
-                        }
-                        Dotted(o, o + (zero - o) * 1.12f, A(Ink, 0.85f));
-                        Say(o + (zero - o) * 1.12f, string.IsNullOrEmpty(h.FromText) ? "0\u00B0" : h.FromText, Ink, Away(o, zero, 10f));
-                        Cross(o, A(Ink, 0.9f), 4f);
                     }
-                    Arc(f, 0f, val, A(c, focus ? 1f : 0.85f), focus ? 4f : 2.5f);
-                    Line(o, it.anchor, A(c, focus ? 0.95f : 0.55f), focus ? 2f : 1.5f);
-                    Knob(it.anchor, knob, kc, grip);
+                    Line(o, it.anchor, A(c, focus ? 1f : 0.8f), focus ? 2.5f : 2f);
+                    Disc3(it.anchor, c);
                     break;
                 }
                 case SaturaPoseKind.Distance:
@@ -1172,23 +1167,12 @@ public static partial class MCPTestBridge
                         Cross(o, A(Ink, focus ? 0.95f : 0.75f), 3.5f);
                         if (focus) Dotted(o, it.anchor, A(c, 0.9f));
                     }
-                    if (focus && !h.IsThreshold)
-                    {
-                        Vector3 lo = RayAt(f, h.Min), hi = RayAt(f, h.Max);
-                        Line(lo, hi, A(c, 0.5f), 1.5f);
-                        float shown = Mathf.Abs(Or1(h.Scale)), step = Step((h.Max - h.Min) * shown, 10) / shown;
-                        for (float a = Mathf.Ceil(Mathf.Min(h.Min, h.Max) / step - 0.001f) * step; a <= Mathf.Max(h.Min, h.Max) + step * 0.001f; a += step) Tick(RayAt(f, a), side, 2.5f, A(c, 0.6f), 1.5f);
-                        Tick(lo, side, 5.5f, A(c, 0.95f), 2f);
-                        Tick(hi, side, 5.5f, A(c, 0.95f), 2f);
-                        var shift = Away(o, o + side * Px(o) * 20f, 14f);
-                        if (Mathf.Abs(h.Min) > 1e-6f) Say(lo, Format(h, h.Min), c, shift);
-                        Say(hi, Format(h, h.Max), c, shift);
-                    }
                     if (!h.IsThreshold)
                     {
-                        Line(o, it.anchor, A(c, focus ? 1f : 0.85f), focus ? 4f : 3f);
-                        Tick(o, side, 7f, A(Color.black, 0.5f), 4f);
-                        Tick(o, side, 7f, Ink, 2f);
+                        float ua = Px(it.anchor);
+                        Line(o, it.anchor - dir * ua * 6f, grip ? Lit(c) : A(c, focus ? 1f : 0.85f), grip ? 4f : 3f);
+                        Cone(it.anchor - dir * ua * 4f, dir, grip ? 14f : 11f, grip ? Lit(c) : c);
+                        break;
                     }
                     Knob(it.anchor, knob, kc, grip);
                     break;
