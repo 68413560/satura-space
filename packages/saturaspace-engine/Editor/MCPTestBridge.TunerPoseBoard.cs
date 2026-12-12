@@ -524,10 +524,21 @@ public static partial class MCPTestBridge
         return error;
     }
 
-    static bool PoseGlobal(SaturaPoseBoard b)
+    static string PoseSetGlobal(SaturaPoseBoard b, SaturaPoseHandle h, bool global, string gesture)
     {
-        try { return b.Global(); }
-        catch (Exception) { return true; }
+        if (h == null || h.SetGlobal == null) return "this handle has no layers";
+        var owners = PoseLive(h.Owners);
+        PoseBefore(owners, gesture, h.Label);
+        string error = null;
+        try { h.SetGlobal(global); }
+        catch (Exception e)
+        {
+            var inner = e is TargetInvocationException && e.InnerException != null ? e.InnerException : e;
+            error = h.Label + ": " + inner.Message;
+        }
+        PoseTouch(owners);
+        PoseReapply(b);
+        return error;
     }
 
     static string PoseSetRotation(SaturaPoseBoard b, SaturaPoseHandle h, Quaternion rotation, string gesture)
@@ -749,15 +760,6 @@ public static partial class MCPTestBridge
             SessionState.SetBool(SS_POSE_EYE, _poseEye);
             return null;
         }
-        if (a.op == "global")
-        {
-            var lb = PoseBoardNow();
-            if (lb == null || lb.SetGlobal == null) return "this board has no layers";
-            try { lb.SetGlobal(a.flag); }
-            catch (Exception e) { return e.Message; }
-            PoseReapply(lb);
-            return null;
-        }
         if (a.op == "undo")
         {
             Undo.PerformUndo();
@@ -942,7 +944,6 @@ public static partial class MCPTestBridge
         sb.Append(",\"eye\":").Append(_poseEye ? "true" : "false");
         sb.Append(",\"eyeCan\":").Append(PoseBoardNow()?.Eye != null ? "true" : "false");
         sb.Append(",\"eyeAuto\":").Append(PoseBoardNow() is SaturaPoseBoard eb && eb.Eye != null && PoseEyeAuto(eb) ? "true" : "false");
-        sb.Append(",\"global\":").Append(PoseBoardNow() is SaturaPoseBoard gb && gb.Global != null ? PoseGlobal(gb) ? "true" : "false" : "null");
         PoseSteps(out int undoSteps, out int redoSteps);
         sb.Append(",\"undo\":").Append(undoSteps.ToString(Inv)).Append(",\"redo\":").Append(redoSteps.ToString(Inv));
         sb.Append(",\"dirty\":").Append(PoseDirty() ? "true" : "false");

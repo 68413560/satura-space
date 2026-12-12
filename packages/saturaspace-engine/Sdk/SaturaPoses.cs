@@ -114,6 +114,8 @@ public sealed class SaturaPoseHandle
     public Action<float> SetInfluence;
     public Func<Quaternion> Rotation;
     public Action<Quaternion> SetRotation;
+    public Func<bool> Global;
+    public Action<bool> SetGlobal;
     public UnityEngine.Object[] Owners = new UnityEngine.Object[0];
     public Transform Target;
     public string ShotKey;
@@ -188,6 +190,13 @@ public sealed class SaturaPoseHandle
     {
         Influence = influence;
         SetInfluence = setInfluence;
+        return this;
+    }
+
+    public SaturaPoseHandle Layers(Func<bool> global, Action<bool> setGlobal)
+    {
+        Global = global;
+        SetGlobal = setGlobal;
         return this;
     }
 
@@ -433,21 +442,12 @@ public sealed class SaturaPoseBoard
     public Action<string> Apply;
     public Action Draw;
     public Func<Camera> Eye;
-    public Func<bool> Global;
-    public Action<bool> SetGlobal;
     public readonly List<SaturaPoseVariant> Variants = new List<SaturaPoseVariant>();
     public readonly List<SaturaPoseKey> Keys = new List<SaturaPoseKey>();
 
     public SaturaPoseBoard(SaturaStaging staging)
     {
         Staging = staging;
-    }
-
-    public SaturaPoseBoard Layers(Func<bool> global, Action<bool> setGlobal)
-    {
-        Global = global;
-        SetGlobal = setGlobal;
-        return this;
     }
 
     public SaturaPoseBoard Bind(object owner)

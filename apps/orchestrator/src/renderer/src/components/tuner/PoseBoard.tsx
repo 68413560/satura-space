@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, Crosshair, Eye, Pause, Play, Redo2, RotateCcw, Save, ScanEye, SkipForward, Square, Tags, Undo2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Crosshair, Eye, Pause, Play, Redo2, RotateCcw, Save, ScanEye, SkipForward, Square, Tags, Undo2 } from 'lucide-react'
 import type { TunerPoseBoard, TunerPoseBoardRequest, TunerPoseKey, TunerPoseNumber } from '@shared/tuner-poseboard'
 import { PhoneOpsBar, type PhoneOps, type StagingAck } from './phone-ops'
 
@@ -596,21 +596,6 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
       <div data-pose-scroll className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${p ? 'gap-3 overscroll-contain px-3 py-3' : 'gap-2 px-3 py-2'}`}>
         {board.variants.length > 0 && (
           <div className={`flex flex-wrap items-center ${p ? 'gap-2' : 'gap-1'}`} data-pose-variants>
-            {!p && board.global !== null && (
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={board.global}
-                data-pose-btn="global"
-                data-pose-global={board.global ? 'on' : 'off'}
-                onClick={() => send({ op: 'global', flag: !board.global })}
-                data-ti-tip={board.global ? 'Changes apply in every situation of this staging. Uncheck to change only this situation.' : 'Changes apply only in this situation. Check to change every situation.'}
-                className={`${ch} mr-1 ${idle}`}
-              >
-                <span className={`flex h-3 w-3 items-center justify-center rounded-[3px] border ${board.global ? 'border-accent bg-accent text-black' : 'border-ink-3'}`}>{board.global && <Check className="h-2.5 w-2.5" strokeWidth={3} />}</span>
-                <span>Global</span>
-              </button>
-            )}
             {board.variants.map((v, i) => (
               <button
                 key={i}

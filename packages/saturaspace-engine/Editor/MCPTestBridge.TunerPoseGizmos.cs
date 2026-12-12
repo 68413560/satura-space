@@ -55,7 +55,8 @@ public static partial class MCPTestBridge
             public int slot;
             public Vector3 anchor, normal;
             public Vector2 gui, pivot;
-            public Rect tag;
+            public Rect tag, global;
+            public bool layered, isGlobal;
             public string name, value, say;
             public float valueW, zoom = 1f;
             public readonly List<Part> parts = new List<Part>();
@@ -838,7 +839,9 @@ public static partial class MCPTestBridge
                 it.name = h.Label != null && h.Label.Length > 30 ? h.Label.Substring(0, 29).TrimEnd() + "\u2026" : h.Label ?? "";
                 it.value = h.Influence != null ? Pct(h) : Format(h, it.val);
                 it.valueW = it.value.Length > 0 ? ValueWidth(it) : 0f;
-                float w = 13f + TW(it.name, small) + (it.valueW > 0f ? 6f + it.valueW : 0f) + 9f, hgt = 18f;
+                it.layered = h.Global != null && h.SetGlobal != null && h.Id == selId;
+                it.isGlobal = !it.layered || IsGlobal(h);
+                float w = 13f + TW(it.name, small) + (it.valueW > 0f ? 6f + it.valueW : 0f) + 9f + (it.layered ? GlobalW() : 0f), hgt = 18f;
                 int side = (it.gui.x < middle ? it.gui.x - 18f - w > 4f : it.gui.x + 18f + w > viewW - 4f) ? 1 : 0;
                 int chosen = -1;
                 if (it.laid && (drag != null || Free(Slot(it, it.slot, w, hgt), it, false))) chosen = it.slot;
@@ -896,6 +899,16 @@ public static partial class MCPTestBridge
             try { return Mathf.Clamp01(h.Influence()); }
             catch (Exception) { return 1f; }
         }
+
+        static bool IsGlobal(SaturaPoseHandle h)
+        {
+            try { return h.Global(); }
+            catch (Exception) { return true; }
+        }
+
+        static float GlobalW() => 10f + 11f + 4f + TW("Global", small);
+
+        static Rect GlobalRect(Item it) => new Rect(it.tag.xMax - GlobalW() - 2f, it.tag.y, GlobalW() - 4f, it.tag.height);
 
         static string Pct(SaturaPoseHandle h)
         {
@@ -1372,7 +1385,9 @@ public static partial class MCPTestBridge
                 if (!it.ok || it.behind || !it.shown) continue;
                 var r = it.tag;
                 var h = it.h;
-                if (h.Influence != null) EditorGUIUtility.AddCursorRect(r, MouseCursor.ResizeHorizontal);
+                it.global = it.layered ? GlobalRect(it) : default(Rect);
+                if (h.Influence != null) EditorGUIUtility.AddCursorRect(it.layered ? new Rect(r.x, r.y, it.global.x - r.x, r.height) : r, MouseCursor.ResizeHorizontal);
+                if (it.layered) EditorGUIUtility.AddCursorRect(it.global, MouseCursor.Link);
                 var c = it.c;
                 bool hot = hover == it, sel = hot || h.Id == selId;
                 Vector2 near = new Vector2(Mathf.Clamp(it.gui.x, r.x + r.height / 2f, r.xMax - r.height / 2f), Mathf.Clamp(it.gui.y, r.y, r.yMax));
@@ -1384,6 +1399,20 @@ public static partial class MCPTestBridge
                 float wn = TW(it.name, small), th = r.height;
                 Text(new Rect(x, r.y, wn + 2f, th), it.name, small, hot ? Color.white : A(Ink, 0.92f));
                 if (it.value.Length > 0) Text(new Rect(x + wn + 6f, r.y, it.valueW + 2f, th), it.value, bold, c);
+                if (it.layered)
+                {
+                    var g = it.global;
+                    var box = new Rect(g.x + 6f, g.y + (g.height - 11f) / 2f, 11f, 11f);
+                    bool onBox = hot && g.Contains(mouse);
+                    Fill(box, it.isGlobal ? c : A(Ink, onBox ? 0.25f : 0.12f), 2.5f);
+                    Stroke(box, it.isGlobal ? c : A(Ink, onBox ? 0.9f : 0.6f), 2.5f, 1f);
+                    if (it.isGlobal)
+                    {
+                        Line2D(Dark, 1.6f, new Vector2(box.x + 2.5f, box.y + 5.8f), new Vector2(box.x + 4.6f, box.y + 8f));
+                        Line2D(Dark, 1.6f, new Vector2(box.x + 4.6f, box.y + 8f), new Vector2(box.x + 8.6f, box.y + 3f));
+                    }
+                    Text(new Rect(box.xMax + 4f, r.y, TW("Global", small) + 2f, th), "Global", small, it.isGlobal ? A(Ink, 0.92f) : A(Ink, 0.55f));
+                }
             }
         }
 
@@ -1586,6 +1615,14 @@ public static partial class MCPTestBridge
                     _poseSent.Clear();
                     if (hover.dot)
                     {
+                        ev.Use();
+                        break;
+                    }
+                    if (hoverPart == "tag" && hover.layered && GlobalRect(hover).Contains(mouse))
+                    {
+                        var gerr = PoseSetGlobal(board, hover.h, !hover.isGlobal, PoseNewGesture());
+                        if (gerr != null) _poseError = gerr;
+                        PoseRedraw();
                         ev.Use();
                         break;
                     }
