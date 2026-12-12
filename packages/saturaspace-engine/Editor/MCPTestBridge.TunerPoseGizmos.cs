@@ -379,6 +379,8 @@ public static partial class MCPTestBridge
             return best;
         }
 
+        static float Big(Item it) => it.h.Id == selId || (drag != null && drag.id == it.h.Id) ? 1.6f : 1f;
+
         static bool Focused(Item it) => hover != null ? hover == it : it.h.Id == selId;
 
         static bool Opens(string id) => id == selId || id == lastHover;
@@ -597,7 +599,7 @@ public static partial class MCPTestBridge
                 {
                     bool tr = h.Kind == SaturaPoseKind.Transform;
                     var p = tr ? h.Target.position : Local(f, (Vector3)it.val);
-                    float u = Px(p);
+                    float u = Px(p) * Big(it);
                     string axes = tr ? "xyz" : h.AxesText ?? "xyz";
                     it.anchor = p;
                     it.parts.Add(new Part { name = "main", at = p, r = 9f });
@@ -614,7 +616,7 @@ public static partial class MCPTestBridge
                         {
                             if (axes.IndexOf("xyz"[i0]) < 0 || axes.IndexOf("xyz"[i1]) < 0) continue;
                             Vector3 a0 = MoveAxis(f, axes, i0) * u, a1 = MoveAxis(f, axes, i1) * u;
-                            it.parts.Add(new Part { name = "plane", third = 3 - i0 - i1, at = p + (a0 + a1) * 15f, r = 9f, quad = new[] { p + (a0 + a1) * 9f, p + a0 * 21f + a1 * 9f, p + (a0 + a1) * 21f, p + a0 * 9f + a1 * 21f } });
+                            it.parts.Add(new Part { name = "p" + (3 - i0 - i1), third = 3 - i0 - i1, at = p + (a0 + a1) * 15f, r = 9f, quad = new[] { p + (a0 + a1) * 9f, p + a0 * 21f + a1 * 9f, p + (a0 + a1) * 21f, p + a0 * 9f + a1 * 21f } });
                         }
                     if (tr && (movers <= 3 || Opens(h.Id)))
                         for (int i = 0; i < 3; i++)
@@ -626,7 +628,7 @@ public static partial class MCPTestBridge
                     it.anchor = DirTip(f, (Vector3)it.val, DirLength(f));
                     it.parts.Add(new Part { name = "main", at = it.anchor, r = 0f });
                     it.arms.Add(HandleUtility.WorldToGUIPoint(f.Origin));
-                    float ru = Px(f.Origin) * 50f;
+                    float ru = Px(f.Origin) * 50f * Big(it);
                     for (int i = 0; i < 3; i++)
                         it.parts.Add(new Part { name = "r" + "xyz"[i], at = f.Origin, axis = Unit(i), radius = ru, r = 8f, ring = true });
                     break;
@@ -877,7 +879,7 @@ public static partial class MCPTestBridge
                     string free = axes.Length == 2 ? "in the " + axes.ToUpperInvariant() + " plane" : axes.Length == 1 ? "along " + axes.ToUpperInvariant() : "freely";
                     if (part != null && part.Length == 2 && part[0] == 'r') how = "Drag this ring to rotate around " + char.ToUpperInvariant(part[1]);
                     else if (part != null && part.Length == 1) how = "Drag this arrow to move along " + part.ToUpperInvariant() + " only";
-                    else if (part == "plane") how = "Drag the square to move in the " + axes.ToUpperInvariant() + " plane";
+                    else if (part != null && part.Length == 2 && part[0] == 'p') how = "Drag the square to move in the " + "xyz".Replace("xyz"[part[1] - '0'].ToString(), "").ToUpperInvariant() + " plane only";
                     else how = "Drag the centre square to move it " + free + ", an arrow along one axis, a square in a plane" + (tr ? ", a ring to rotate" : "");
                     break;
                 }
@@ -1057,7 +1059,7 @@ public static partial class MCPTestBridge
                 case SaturaPoseKind.Transform:
                 {
                     var p = it.anchor;
-                    float u = Px(p);
+                    float u = Px(p) * Big(it);
                     foreach (var a in it.parts)
                     {
                         bool on = part == a.name;
@@ -1086,7 +1088,7 @@ public static partial class MCPTestBridge
                             col = on ? Lit(col) : A(col, focus ? 1f : 0.8f);
                             var dir = (a.at - p).normalized;
                             Line(p + dir * u * 8f, a.at - dir * u * 6f, col, on ? 4f : focus ? 3f : 2.5f);
-                            Cone(a.at - dir * u * 4f, dir, on ? 14f : 11f, col);
+                            Cone(a.at - dir * u * 4f, dir, (on ? 14f : 11f) * Big(it), col);
                         }
                     }
                     {
@@ -1169,9 +1171,9 @@ public static partial class MCPTestBridge
                     }
                     if (!h.IsThreshold)
                     {
-                        float ua = Px(it.anchor);
+                        float ua = Px(it.anchor) * Big(it);
                         Line(o, it.anchor - dir * ua * 6f, grip ? Lit(c) : A(c, focus ? 1f : 0.85f), grip ? 4f : 3f);
-                        Cone(it.anchor - dir * ua * 4f, dir, grip ? 14f : 11f, grip ? Lit(c) : c);
+                        Cone(it.anchor - dir * ua * 4f, dir, (grip ? 14f : 11f) * Big(it), grip ? Lit(c) : c);
                         break;
                     }
                     Knob(it.anchor, knob, kc, grip);
@@ -1360,10 +1362,10 @@ public static partial class MCPTestBridge
                         return true;
                     }
                     string axes = tr ? "xyz" : h.AxesText ?? "xyz";
-                    if (d.part == "main" || d.part == "plane")
+                    bool plane = d.part.Length == 2 && d.part[0] == 'p';
+                    if (d.part == "main" || plane)
                     {
-                        var pl = d.part == "plane" ? it.parts.FirstOrDefault(x => x.name == "plane" && (x.at - d.startWorld).sqrMagnitude < 1e-12f) : null;
-                        var n = pl != null ? MoveAxis(f, axes, pl.third) : axes.Length == 2 ? Axis(f, "xyz".IndexOf("xyz".Replace(axes[0].ToString(), "").Replace(axes[1].ToString(), ""))) : cam.transform.forward;
+                        var n = plane ? MoveAxis(f, axes, d.part[1] - '0') : axes.Length == 2 ? Axis(f, "xyz".IndexOf("xyz".Replace(axes[0].ToString(), "").Replace(axes[1].ToString(), ""))) : cam.transform.forward;
                         if (!OnPlane(ray, n, d.startWorld, out at)) return false;
                     }
                     else if (!Along(ray, d.startWorld, MoveAxis(f, axes, "xyz".IndexOf(d.part)), out at)) return false;
