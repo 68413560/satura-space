@@ -2417,7 +2417,7 @@ export function PaneTunerSlot({
       if (!phone && (req.op === 'key' || req.op === 'group' || req.op === 'board' || req.op === 'variant')) setSelection(NO_SELECTION)
       return window.api.tuner.poseBoard(projectPath, session, req).then((r) => {
         if (!r.ok) animError(r.error)
-        const focus = r.ok && (req.op === 'group' || req.op === 'key') ? parseTunerPoseFocus(r.data) : null
+        const focus = r.ok && req.op === 'key' ? parseTunerPoseFocus(r.data) : null
         if (focus) {
           const least = 0.25
           console.info(`[tuner] pose group ${focus.group} frames ${focus.size.map((v) => v.toFixed(2)).join('x')}${focus.yaw !== undefined ? ` from yaw ${focus.yaw.toFixed(0)} (hidden from here)` : ''}`)
