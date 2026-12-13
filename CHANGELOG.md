@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.6.0 — 2026-12-12
+## 3.6.0 — 2026-12-14
 
 - **Complex Task** — a built-in plugin for big jobs where every step is checked and you watch the checks. The agent you talk to plans the work and runs it alone or with research, builder, tools and critic subagents in build and review rounds, and keeps the plan current. A live flowchart in its tab shows every step with progress, milestones and media, questions to you come as cards in the same tab, and the Complex Task Manager lists every task with its findings, the orchestrator log and an archive. Every 3D preview card turns with a drag. On the phone the manager, task details, step sheet, cards and archive are made for touch, and an agent's tab with its Complex Task, plan and reports shows as one group you switch between.
 - **Floating Space** — a panel over any project with its own agent tabs. Save agent presets as shortcuts with a key chord, set cron schedules that start an agent on time, and see the history of every run. The home page has a Scratchpad text field, and a new agent starts even when no project folder is ready.
