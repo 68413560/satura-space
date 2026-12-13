@@ -420,6 +420,9 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
   const key = board.keys.find((k) => k.id === board.key) ?? null
   const group = key?.groups.find((g) => g.id === board.group) ?? null
   const [moreShown, setMoreShown] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const copyFrom = p && board.selected && board.copyKeys.length > 0 ? board.selected : ''
+  useEffect(() => setCopyOpen(false), [copyFrom])
   const selectedNow = !p && board.selected ? board.selected : ''
   useEffect(() => {
     if (!selectedNow) return
@@ -454,7 +457,9 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
   const still = new Map(board.still.map((s) => [s.id, s.text]))
   const check = board.check
   const checkTip = check.running ? 'Checking every value…' : 'Check every value: each one is changed for a moment on its key pose, and the ones that move nothing you can see are listed'
-  const hint = board.error || board.hint || (board.keys.length === 0 ? '' : playable ? 'Pick a key pose: the subject goes there and holds. Then drag the handles in the scene view and the sliders below; the pose follows at once.' : 'Pick a key pose, then drag the handles in the scene view and the sliders below.')
+  const sliders = !!key?.groups.some((g) => g.sliders.length > 0)
+  const dragWhat = sliders ? 'the handles in the scene view and the sliders below' : 'the handles in the scene view'
+  const hint = board.error || board.hint || (board.keys.length === 0 ? '' : playable ? `Pick a key pose: the subject goes there and holds. Then drag ${dragWhat}; the pose follows at once.` : `Pick a key pose, then drag ${dragWhat}.`)
   return (
     <div
       data-pose-board={board.name}
@@ -747,6 +752,39 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
             {p && extras.map((t) => (
               <NumberBox key={t.id} item={t} send={send} phone={p} />
             ))}
+          </div>
+        )}
+        {p && board.selected && (
+          <div data-pose-selected-bar={board.selected} className="flex flex-col gap-2 rounded-lg bg-sky-400/15 p-2">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-[length:var(--ph-text)] text-sky-100">{board.selectedLabel || 'Pose handle'}</span>
+              {copyFrom && (
+                <button type="button" data-pose-btn="copy" aria-expanded={copyOpen} onClick={() => setCopyOpen(!copyOpen)} className={`${ch} ${copyOpen ? 'bg-white/20 text-white' : 'bg-white/10 text-sky-100 active:bg-white/20'}`}>
+                  Copy to
+                </button>
+              )}
+              <button type="button" data-pose-btn="show-all" onClick={() => void send({ op: 'select', id: '' })} className={`${ch} bg-white/10 text-sky-100 active:bg-white/20`}>
+                Show all
+              </button>
+            </div>
+            {copyFrom && copyOpen && (
+              <div data-pose-copy-menu className="flex flex-col">
+                {[...board.copyKeys, ...(board.copyKeys.length > 1 ? [{ id: '', title: 'All key poses' }] : [])].map((k) => (
+                  <button
+                    key={k.id || '*'}
+                    type="button"
+                    data-pose-copy-key={k.id || '*'}
+                    onClick={() => {
+                      setCopyOpen(false)
+                      void send({ op: 'copy', id: copyFrom, key: k.id })
+                    }}
+                    className="flex h-[var(--ph-row)] items-center rounded-lg px-2 text-left text-[length:var(--ph-text)] text-ink active:bg-white/15"
+                  >
+                    {k.title || k.id}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {key && p && <Sliders k={key} send={send} phone={p} still={still} selected={board.selected} />}
