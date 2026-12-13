@@ -555,7 +555,7 @@ public static partial class MCPTestBridge
                             d = (a - mouse).magnitude;
                             depth = Depth(p.at);
                         }
-                        if (d >= p.r) continue;
+                        if (d >= p.r + Slack) continue;
                         d -= (it.h.Id == selId ? 2f : 0f) + (it.h.Id == lastHover && p.name == lastPart ? 3f : 0f);
                         float eps = Mathf.Abs(depth) * 0.002f + 0.0005f;
                         if (depth < bestDepth - eps || (depth <= bestDepth + eps && d < best))
@@ -568,7 +568,7 @@ public static partial class MCPTestBridge
                 }
                 if (hover == null)
                     foreach (var it in items)
-                        if (it.ok && !it.behind && it.shown && it.tag.Contains(mouse))
+                        if (it.ok && !it.behind && it.shown && Grow(it.tag).Contains(mouse))
                         {
                             hover = it;
                             hoverPart = "tag";
@@ -576,7 +576,7 @@ public static partial class MCPTestBridge
                         }
                 if (hover == null)
                     foreach (var d in dots)
-                        if ((d.gui - mouse).magnitude < 11f || d.label.Contains(mouse)) dotHover = d;
+                        if ((d.gui - mouse).magnitude < 11f + Slack || Grow(d.label).Contains(mouse)) dotHover = d;
             }
             lastHover = hover != null ? hover.h.Id : null;
             lastPart = hoverPart;
@@ -587,6 +587,10 @@ public static partial class MCPTestBridge
                 _poseSent.Clear();
             }
         }
+
+        static float Slack => _tunerHandleTouch ? TunerTouchPickDistance : 0f;
+
+        static Rect Grow(Rect r) => Slack > 0f ? new Rect(r.x - Slack * 0.5f, r.y - Slack * 0.5f, r.width + Slack, r.height + Slack) : r;
 
         static void Spots(SaturaPoseKey key)
         {
