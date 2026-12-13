@@ -248,6 +248,7 @@ public abstract class SaturaPoseHandles
         return handle;
     }
 
+#if SATURA_SPACE
     public SaturaPoseHandle IkPoint(string id, string label, string path, string key, string joint, Func<ISaturaIkRig> rig, bool layered = true)
     {
         ISaturaIkRig Need() => rig() ?? throw new InvalidOperationException("the character is not playing");
@@ -269,6 +270,7 @@ public abstract class SaturaPoseHandles
         h.Weighted(() => rig() is ISaturaIkRig r ? SaturaPoints.Weight(path, r.Situation) : 1f, w => SaturaPoints.SetWeight(path, Need().Situation, w));
         return Add(h);
     }
+#endif
 
     SaturaPoseHandle Make(SaturaPoseKind kind, string label, SaturaPoseAt at, Func<object> get, Action<object> set)
     {
@@ -489,6 +491,7 @@ public sealed class SaturaPoseBoard
         Staging = staging;
     }
 
+#if SATURA_SPACE
     public SaturaPoseHandle Spot(string id, string label, string path, Transform target, Transform space, bool onSurface = true)
     {
         var h = new SaturaPoseHandle
@@ -511,6 +514,7 @@ public sealed class SaturaPoseBoard
         Supports.Add(h);
         return h;
     }
+#endif
 
     public SaturaPoseBoard Bind(object owner)
     {
