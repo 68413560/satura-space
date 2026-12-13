@@ -16,7 +16,16 @@
 | Scene view and toolbar | `ui:scene`, `ui:toolbar`, `ui:move`, `ui:rotate`, `ui:scale`, `ui:frame`, `ui:lighting`, `ui:grid`, `ui:camera`, `ui:gizmos`, `ui:effects`, `ui:animation` |
 | Inspector, timeline | `ui:inspector`, `ui:timeline` |
 | Filter bar, Save, Discard, Copy Changes | `ui:filter`, `ui:save`, `ui:discard`, `ui:copy-changes` |
+| Browser tab: a web page in the app beside the game, with back, forward and an address bar | tab "Browser" |
 | Ask Drift (shortcut /) | `ui:ask-drift` |
+
+## Browser tab
+
+A web page inside the app, as a tab beside the Unity Player: test a site, a web build or a local dev server next to the game. It has back, forward, reload and an address bar.
+
+- Open it from a terminal: print the URL in a terminal tab, then click the link and pick **Open in Satura Space**. Settings → Terminal links (`Ask every time`, `Satura Space tab`, `Default browser`) decides where clicks go without asking.
+- Typing another address into its address bar navigates the same tab; further links open in the tab group that already holds a Browser tab.
+- From a script, drive it with `page` like any tab: `page.getByRole('tab', { name: 'Browser' })`. There is no script call that opens a new Browser tab yet.
 
 ## page
 
