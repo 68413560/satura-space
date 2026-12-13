@@ -13,6 +13,13 @@ export const CLAUDE_MODEL_OPTIONS: readonly AgentModelOption[] = [
   { value: 'fable', label: 'Fable', hint: 'Fable 5' }
 ]
 
+export const CODEX_MODEL_OPTIONS: readonly AgentModelOption[] = [
+  { value: 'gpt-6.3-astra', label: 'Astra', hint: 'GPT-6.3-Astra' },
+  { value: 'gpt-6.2-sol', label: 'Sol', hint: 'GPT-6.2-Sol' },
+  { value: 'gpt-6.1-terra', label: 'Terra', hint: 'GPT-6.1 Terra' },
+  { value: 'gpt-6-luna', label: 'Luna', hint: 'GPT-6-Luna' }
+]
+
 export const CLAUDE_EFFORT_OPTIONS: readonly AgentModelOption[] = [
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
@@ -53,6 +60,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     cmd: 'codex',
     faviconDomain: 'openai.com',
     homepageUrl: 'https://github.com/openai/codex',
+    models: CODEX_MODEL_OPTIONS,
     promptArg: true
   },
   {
