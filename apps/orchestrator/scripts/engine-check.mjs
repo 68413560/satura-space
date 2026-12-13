@@ -56,8 +56,9 @@ function asmdefDirs() {
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, e.name)
-      if (e.isDirectory()) walk(full)
-      else if (e.name.endsWith('.asmdef')) {
+      if (e.isDirectory()) {
+        if (!e.name.endsWith('~')) walk(full)
+      } else if (e.name.endsWith('.asmdef')) {
         const name = JSON.parse(readFileSync(full, 'utf8')).name
         if (name) out.set(name, dir)
       }
