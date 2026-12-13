@@ -3131,7 +3131,7 @@ export function PaneTunerSlot({
           <>
             {editTools && (
               <>
-                {poseBoard?.selected ? (
+                {poseBoard?.selected && !phone ? (
                   <div className="flex items-center gap-1.5 rounded-md bg-sky-400/15 py-0.5 pl-2 pr-0.5 text-[11px] text-sky-100" data-tool-group="pose-handle">
                     <span className="max-w-44 truncate" data-ti-tip="A pose handle is selected: its rings and arrows take the drag">{poseBoard.selectedLabel || 'Pose handle'}</span>
                     {poseBoard.copyKeys.length > 0 && (
