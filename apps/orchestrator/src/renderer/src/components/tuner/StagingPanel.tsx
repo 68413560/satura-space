@@ -563,12 +563,20 @@ export function StagingPanel({
       sent = clear
       void onBoardRef.current?.({ op: 'clear', value: clear })
     }
+    const claim = (): void => {
+      sent = -1
+      measure()
+    }
     const ro = new ResizeObserver(measure)
     ro.observe(panel)
     ro.observe(view)
+    view.addEventListener('pointerenter', claim)
+    window.addEventListener('focus', claim)
     measure()
     return () => {
       ro.disconnect()
+      view.removeEventListener('pointerenter', claim)
+      window.removeEventListener('focus', claim)
       void onBoardRef.current?.({ op: 'clear', value: 1 })
     }
   }, [phone, posePath])
