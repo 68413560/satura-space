@@ -5,7 +5,6 @@ from pathlib import Path
 from .input_gate import _read, _sources
 
 GUARD = "#if UNITY_EDITOR && SATURA_SPACE"
-POINTS_GUARD = "#if SATURA_SPACE"
 DEFINE = "SATURA_SPACE"
 TYPES = (
     "SaturaHandle", "SaturaHandles", "SaturaLog", "SaturaStaging", "SaturaScenario", "SaturaCheckException",
@@ -15,7 +14,6 @@ TYPES = (
 USE = re.compile(r"\busing\s+(?:static\s+)?(?:\w+\s*=\s*)?(SaturaSpace|HotReloadPrototype)\b|\b(SaturaSpace)\s*\.|\b(" + "|".join(TYPES) + r")\b")
 INP = re.compile(r"(?<![\w.])Inp\s*\.")
 POINTS = ("SaturaPoints", "SaturaIkPoint", "SaturaSpot", "ISaturaIkRig")
-POINTS_USE = re.compile(r"\b(" + "|".join(POINTS) + r")\b")
 SDK_TYPES = re.compile(r"\b(" + "|".join(TYPES) + r"|SaturaPose\w*)\b")
 DIRECTIVE = re.compile(r"^\s*#\s*(if|elif|else|endif)\b(.*)$")
 SYMBOL = re.compile(r"!?\s*\b[A-Za-z_]\w*\b")
@@ -100,26 +98,12 @@ def scan_cs(rel: str, text: str, editor_only: bool = False) -> list[str]:
         sure = set().union(*frames) if frames else set()
         if DEFINE in sure and ("UNITY_EDITOR" in sure or editor_only):
             continue
-        hits = []
-        points = []
-        for m in USE.finditer(code):
-            if m.group(2) and code[m.end():].lstrip().startswith(POINTS):
-                continue
-            (points if m.group(1) == "SaturaSpace" and shipping else hits).append(_what(m))
-        points += [m.group(1) for m in POINTS_USE.finditer(code)]
+        hits = [_what(m) for m in USE.finditer(code) if not (m.group(2) and code[m.end():].lstrip().startswith(POINTS)) and not (m.group(1) == "SaturaSpace" and shipping)]
         if inp and INP.search(code):
             hits.append("Inp")
-        if DEFINE in sure:
-            points = []
-        if not hits and not points:
+        if not hits:
             continue
-        hits += points
-        if DEFINE in sure:
-            fix = f"add UNITY_EDITOR: {GUARD}"
-        elif len(points) == len(hits):
-            fix = f"wrap it in {POINTS_GUARD} ... #endif with a plain fallback: the points module exists only under Satura Space"
-        else:
-            fix = f"wrap it in {GUARD} ... #endif"
+        fix = f"add UNITY_EDITOR: {GUARD}" if DEFINE in sure else f"wrap it in {GUARD} ... #endif"
         if "SaturaStaging" in hits and re.search(r":\s*(SaturaSpace\.)?SaturaStaging\b", code):
             fix = "derive from StagingBase, the alias staging.md shows"
         seen = []
@@ -206,8 +190,7 @@ def guard_note(root) -> str | None:
         shown = fresh[:SHOWN]
         lines.append(
             "Satura code outside the guard: the game must compile and play in plain Unity without Satura Space, "
-            f"and player builds never get the engine, so every Satura Space use in game code goes inside {GUARD} ... #endif, "
-            f"except the points module (SaturaPoints, ISaturaIkRig), which builds get under {POINTS_GUARD} "
+            f"and player builds never get the engine, so every Satura Space use in game code goes inside {GUARD} ... #endif "
             "(handles.md, staging.md):"
         )
         lines += [f"  {s}" for s in shown]

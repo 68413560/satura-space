@@ -85,7 +85,7 @@ import { unityLifecycle } from './lifecycle'
 import { dialogButtonLabel, dialogText, lifecycleText, missingError, missingNext, stateLabel, type EditorInstanceFacts, type UnityFailCode, type UnityLifecycle, type UnityStateTransition } from '@shared/unity/lifecycle'
 import { answerDialog, openDialogs } from './modal-dialogs'
 import { inputGateCheck } from './input-gate'
-import { ensureSaturaDefine, hideSaturaFiles, removeSaturaLeftovers } from './project-side'
+import { ensurePointsModule, ensureSaturaDefine, hideSaturaFiles, removeSaturaLeftovers } from './project-side'
 import { logSizeOf, relevantLogLines, type EditorWaitState } from './editor-wait-state'
 import { BoundedMap } from '@shared/bounded-map'
 import { censusTrack } from '@shared/census'
@@ -3679,6 +3679,7 @@ class UnityInstanceProvider {
       }
       removeSaturaLeftovers(root)
       await this.ensureEngine(root)
+      ensurePointsModule(root, engineSource())
       await ensureSaturaDefine(root)
     })()
       .catch((e) => {

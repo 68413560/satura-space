@@ -93,6 +93,7 @@ export interface TunerPoseBoard {
   world: boolean
   inset: [number, number, number, number] | null
   insetBig: boolean
+  points: boolean
   copyKeys: { id: string; title: string }[]
   drawn: string[]
   dots: number
@@ -110,7 +111,7 @@ export interface TunerPoseBoard {
   keys: TunerPoseKey[]
 }
 
-export const TUNER_POSE_OPS = ['show', 'board', 'variant', 'key', 'group', 'play', 'stop', 'hold', 'next', 'replay', 'speed', 'set', 'act', 'undo', 'redo', 'save', 'labels', 'eye', 'clear', 'check', 'select', 'space', 'copy', 'inset'] as const
+export const TUNER_POSE_OPS = ['show', 'board', 'variant', 'key', 'group', 'play', 'stop', 'hold', 'next', 'replay', 'speed', 'set', 'act', 'undo', 'redo', 'save', 'labels', 'eye', 'clear', 'check', 'select', 'space', 'copy', 'inset', 'points'] as const
 
 export type TunerPoseBoardOp = (typeof TUNER_POSE_OPS)[number]
 
@@ -186,6 +187,7 @@ export function parseTunerPoseBoard(v: unknown): TunerPoseBoard | null {
       return v.length === 4 ? ([v[0], v[1], v[2], v[3]] as [number, number, number, number]) : null
     })(),
     insetBig: r.insetBig === true,
+    points: r.points !== false,
     copyKeys: arr(r.copyKeys).map((v) => {
       const x = rec(v)
       return { id: s(x.id), title: s(x.title) }

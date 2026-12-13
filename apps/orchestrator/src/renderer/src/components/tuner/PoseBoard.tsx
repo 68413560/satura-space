@@ -599,6 +599,14 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
       </div>
       )}
       <div data-pose-scroll className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${p ? 'gap-3 overscroll-contain px-3 py-3' : 'gap-2 px-3 py-2'}`}>
+        {!board.points && (
+          <div data-pose-points="missing" className={`flex items-center gap-2 rounded-lg bg-sky-400/10 text-sky-100 ${p ? 'p-2 text-[length:var(--ph-text-sm)] leading-snug' : 'px-2 py-1.5 text-[11px]'}`}>
+            <span className="min-w-0 flex-1">IK and support points come with the Points module. It goes into this game's code, so the game plays the same without Satura Space.</span>
+            <button type="button" data-pose-btn="points" onClick={() => void send({ op: 'points' })} className={`${ch} shrink-0 bg-sky-400/90 font-medium text-black ${p ? 'active:bg-sky-300' : 'hover:bg-sky-300'}`}>
+              Add to the game
+            </button>
+          </div>
+        )}
         {board.variants.length > 0 && (
           <div className={`flex flex-wrap items-center ${p ? 'gap-2' : 'gap-1'}`} data-pose-variants>
             {board.variants.map((v, i) => (

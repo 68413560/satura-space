@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { execGit } from '../git/exec-git'
 import { atomicWriteFileSync } from '../safe-fs'
@@ -8,6 +8,8 @@ export const SATURA_DEFINE = 'SATURA_SPACE'
 const DEFINE_LINE = `-define:${SATURA_DEFINE}`
 const RSP_REL = 'Assets/csc.rsp'
 const OLD_SDK_REL = 'Packages/com.saturaspace.sdk'
+export const POINTS_REL = 'Assets/SaturaSpace.Points'
+const POINTS_DATA_REL = 'Assets/Resources/SaturaPoints.asset'
 
 export const SIDE_PATHS = [
   'Packages/com.saturaspace.engine/',
@@ -94,6 +96,28 @@ export async function ensureSaturaDefine(projectPath: string): Promise<void> {
     console.log(`[unity] added ${DEFINE_LINE} to the untracked ${rsp}`)
   } catch (e) {
     console.error(`[unity] could not write ${rsp}: ${(e as Error).message}`)
+  }
+}
+
+export function ensurePointsModule(projectPath: string, engineDir: string): void {
+  const dest = join(projectPath, ...POINTS_REL.split('/'))
+  const installed = existsSync(join(dest, 'SaturaSpace.Points.asmdef'))
+  if (!installed && !existsSync(join(projectPath, ...POINTS_DATA_REL.split('/')))) return
+  const src = join(engineDir, 'Points~')
+  if (!existsSync(src)) return
+  try {
+    mkdirSync(dest, { recursive: true })
+    const added: string[] = []
+    for (const name of readdirSync(src)) {
+      const body = readFileSync(join(src, name))
+      const to = join(dest, name)
+      if (existsSync(to) && readFileSync(to).equals(body)) continue
+      writeFileSync(to, body)
+      added.push(name)
+    }
+    if (added.length) console.log(`[unity] ${installed ? 'updated' : 'added'} the Points module in ${dest} (${added.join(', ')}): IK and support points are the game's own code, committed with it`)
+  } catch (e) {
+    console.error(`[unity] could not write the Points module to ${dest}: ${(e as Error).message}`)
   }
 }
 

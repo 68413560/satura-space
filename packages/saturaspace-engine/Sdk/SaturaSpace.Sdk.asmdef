@@ -2,8 +2,7 @@
     "name": "SaturaSpace.Sdk",
     "rootNamespace": "SaturaSpace",
     "references": [
-        "Unity.InputSystem",
-        "SaturaSpace.Points"
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

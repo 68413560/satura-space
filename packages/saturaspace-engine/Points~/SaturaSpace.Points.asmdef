@@ -1,16 +1,16 @@
 {
     "name": "SaturaSpace.Points",
     "rootNamespace": "SaturaSpace",
-    "references": [],
+    "references": [
+        "SaturaSpace.Sdk"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": true,
-    "defineConstraints": [
-        "SATURA_SPACE"
-    ],
+    "defineConstraints": [],
     "versionDefines": [],
     "noEngineReferences": false
 }

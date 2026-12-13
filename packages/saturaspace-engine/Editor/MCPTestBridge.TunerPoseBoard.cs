@@ -884,6 +884,7 @@ public static partial class MCPTestBridge
             SessionState.SetFloat(SS_POSE_CLEAR + a.session, a.value);
             return null;
         }
+        if (a.op == "points") return SaturaPointsModule.Add();
         if (a.op == "inset")
         {
             _poseInsetBig = a.flag;
@@ -1103,6 +1104,7 @@ public static partial class MCPTestBridge
         sb.Append(",\"inset\":");
         if (_poseInsetShown) sb.Append('[').Append(_poseInsetSmall.x.ToString("0.####", Inv)).Append(',').Append(_poseInsetSmall.y.ToString("0.####", Inv)).Append(',').Append(_poseInsetSmall.width.ToString("0.####", Inv)).Append(',').Append(_poseInsetSmall.height.ToString("0.####", Inv)).Append(']');
         else sb.Append("null");
+        sb.Append(",\"points\":").Append(SaturaPointsModule.Added ? "true" : "false");
         sb.Append(",\"insetBig\":").Append(_poseInsetShown && _poseInsetBig ? "true" : "false");
         sb.Append(",\"eyeCan\":").Append(PoseBoardNow()?.Eye != null ? "true" : "false");
         sb.Append(",\"eyeAuto\":").Append(PoseBoardNow() is SaturaPoseBoard eb && eb.Eye != null && PoseEyeAuto(eb) ? "true" : "false");
