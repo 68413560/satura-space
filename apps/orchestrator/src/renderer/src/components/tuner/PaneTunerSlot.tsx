@@ -2446,8 +2446,10 @@ export function PaneTunerSlot({
       window.removeEventListener('keydown', esc)
     }
   }, [poseCopyAt])
+  const poseLocalAt = useRef(0)
   const sendPoseBoard = useCallback(
     (req: TunerPoseBoardRequest) => {
+      if (req.op === 'key' || req.op === 'group' || req.op === 'board' || req.op === 'variant' || req.op === 'show') poseLocalAt.current = Date.now()
       if (!phone && (req.op === 'key' || req.op === 'group' || req.op === 'board' || req.op === 'variant')) setSelection(NO_SELECTION)
       return window.api.tuner.poseBoard(projectPath, session, req).then((r) => {
         if (!r.ok) animError(r.error)
@@ -2514,7 +2516,12 @@ export function PaneTunerSlot({
     const key = `${projectPath}|${poseFrameKey}`
     poseCamKeyRef.current = key
     const saved = poseCams()[key]
-    const t = setTimeout(() => (saved ? tunerShot({ session, orbit: saved, ms: 350 }) : frameStaging(posePath)), 700)
+    const mine = Date.now() - poseLocalAt.current < 4000
+    const t = setTimeout(() => {
+      if (!mine) return
+      if (saved) tunerShot({ session, orbit: saved, ms: 350 })
+      else frameStaging(posePath)
+    }, 700)
     let keep = 0
     const start = window.setTimeout(() => {
       keep = window.setInterval(() => {
