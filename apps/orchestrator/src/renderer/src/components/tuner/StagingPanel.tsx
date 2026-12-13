@@ -549,7 +549,11 @@ export function StagingPanel({
     const panel = panelRef.current
     const area = panel?.closest('[data-tuner-viewport-area]')
     const view = area?.querySelector('[data-scene-viewport]') ?? area
-    if (phone || !panel || !view || typeof ResizeObserver === 'undefined') return
+    if (phone) {
+      if (posePath) void onBoardRef.current?.({ op: 'clear', value: 1 })
+      return
+    }
+    if (!panel || !view || typeof ResizeObserver === 'undefined') return
     let sent = -1
     const measure = (): void => {
       const v = view.getBoundingClientRect()
@@ -567,7 +571,7 @@ export function StagingPanel({
       ro.disconnect()
       void onBoardRef.current?.({ op: 'clear', value: 1 })
     }
-  }, [phone])
+  }, [phone, posePath])
   const setShowPath = useCallback((show: boolean) => {
     memory.showPath = show
     setShowPathState(show)
