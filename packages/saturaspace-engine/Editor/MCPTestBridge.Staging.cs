@@ -257,7 +257,7 @@ public static partial class MCPTestBridge
                     break;
                 }
                 var fb = focused.FocusBounds();
-                if (_poseSceneOn && PoseGizmos.Hovered(out var handleAt)) fb = new Bounds(handleAt, Vector3.one * 0.3f);
+                if (_poseSceneOn && (PoseGizmos.Hovered(out var handleAt) || PoseGizmos.SelectedAt(out handleAt))) fb = new Bounds(handleAt, Vector3.one * 0.12f);
                 data = "{\"center\":[" + PoseNum(fb.center.x) + "," + PoseNum(fb.center.y) + "," + PoseNum(fb.center.z) + "],\"size\":[" + PoseNum(fb.size.x) + "," + PoseNum(fb.size.y) + "," + PoseNum(fb.size.z) + "]}";
                 break;
             case "stop":

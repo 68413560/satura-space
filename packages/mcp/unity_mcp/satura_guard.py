@@ -13,6 +13,8 @@ TYPES = (
 )
 USE = re.compile(r"\busing\s+(?:static\s+)?(?:\w+\s*=\s*)?(SaturaSpace|HotReloadPrototype)\b|\b(SaturaSpace)\s*\.|\b(" + "|".join(TYPES) + r")\b")
 INP = re.compile(r"(?<![\w.])Inp\s*\.")
+POINTS = ("SaturaPoints", "SaturaIkPoint", "SaturaSpot", "ISaturaIkRig")
+SDK_TYPES = re.compile(r"\b(" + "|".join(TYPES) + r"|SaturaPose\w*)\b")
 DIRECTIVE = re.compile(r"^\s*#\s*(if|elif|else|endif)\b(.*)$")
 SYMBOL = re.compile(r"!?\s*\b[A-Za-z_]\w*\b")
 STRING = re.compile(r'@"(?:[^"]|"")*"|\$?"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)\'')
@@ -65,6 +67,7 @@ def scan_cs(rel: str, text: str, editor_only: bool = False) -> list[str]:
     frames: list[set[str]] = []
     block = False
     inp = bool(re.search(r"\busing\s+SaturaSpace\s*;", text))
+    shipping = inp and not SDK_TYPES.search(text) and not INP.search(text)
     for i, line in enumerate(text.splitlines(), 1):
         d = DIRECTIVE.match(line)
         if d and not block:
@@ -95,7 +98,7 @@ def scan_cs(rel: str, text: str, editor_only: bool = False) -> list[str]:
         sure = set().union(*frames) if frames else set()
         if DEFINE in sure and ("UNITY_EDITOR" in sure or editor_only):
             continue
-        hits = [_what(m) for m in USE.finditer(code)]
+        hits = [_what(m) for m in USE.finditer(code) if not (m.group(2) and code[m.end():].lstrip().startswith(POINTS)) and not (m.group(1) == "SaturaSpace" and shipping)]
         if inp and INP.search(code):
             hits.append("Inp")
         if not hits:

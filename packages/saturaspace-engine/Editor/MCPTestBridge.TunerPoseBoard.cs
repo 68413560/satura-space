@@ -107,6 +107,84 @@ public static partial class MCPTestBridge
         }
     }
 
+    static RenderTexture _poseInset;
+
+    static Camera PoseInsetCamera(TunerSession s)
+    {
+        if (!_poseShown || !StagingOpen().Contains(s.Name) || PoseEyeHeld(s)) return null;
+        var b = PoseBoardNow();
+        if (b == null || b.Eye == null) return null;
+        try
+        {
+            var cam = b.Eye();
+            return cam != null && cam.gameObject.activeInHierarchy ? cam : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    static Rect _poseInsetSmall;
+    static bool _poseInsetShown, _poseInsetBig;
+    static float _poseInsetArea = 1f;
+
+    static void DrawPoseEyeInset(TunerSession s)
+    {
+        var cam = PoseInsetCamera(s);
+        _poseInsetShown = cam != null && s.Target != null;
+        if (!_poseInsetShown)
+        {
+            _poseInsetBig = false;
+            return;
+        }
+        int w = s.Target.width, h = s.Target.height;
+        float aspect = cam.aspect > 0.01f ? cam.aspect : 16f / 9f;
+        int pad = Mathf.RoundToInt(Mathf.Max(8f, h * 0.012f)), edge = Mathf.Max(2, Mathf.RoundToInt(h * 0.002f));
+        int sw = Mathf.Max(64, Mathf.RoundToInt(Mathf.Min(w * 0.34f, h * 0.34f * aspect)));
+        int sh = Mathf.Max(36, Mathf.RoundToInt(sw / aspect));
+        _poseInsetSmall = new Rect((pad - edge) / (float)w, (pad - edge) / (float)h, (sw + edge * 2) / (float)w, (sh + edge * 2) / (float)h);
+        int iw = sw, ih = sh, ix = pad, iy = pad;
+        if (_poseInsetBig)
+        {
+            float aw = w - pad * 2, ah = h * _poseInsetArea - pad * 2;
+            iw = Mathf.Max(64, Mathf.RoundToInt(Mathf.Min(aw, ah * aspect)));
+            ih = Mathf.Max(36, Mathf.RoundToInt(iw / aspect));
+            ix = pad + Mathf.RoundToInt((aw - iw) * 0.5f);
+            iy = pad + Mathf.RoundToInt((ah - ih) * 0.5f);
+        }
+        if (_poseInset == null || _poseInset.width != iw || _poseInset.height != ih)
+        {
+            if (_poseInset != null) _poseInset.Release();
+            _poseInset = new RenderTexture(iw, ih, 24, RenderTextureFormat.ARGB32) { name = "SaturaPoseEyeInset", hideFlags = HideFlags.HideAndDontSave };
+            _poseInset.Create();
+        }
+        var was = cam.targetTexture;
+        try
+        {
+            cam.targetTexture = _poseInset;
+            cam.Render();
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        finally
+        {
+            cam.targetTexture = was;
+        }
+        var prev = RenderTexture.active;
+        RenderTexture.active = s.Target;
+        GL.PushMatrix();
+        GL.LoadPixelMatrix(0, w, h, 0);
+        if (_poseInsetBig) Graphics.DrawTexture(new Rect(0, 0, w, h * _poseInsetArea), Texture2D.whiteTexture, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(0.05f, 0.06f, 0.07f, 0.85f));
+        var frame = new Rect(ix - edge, iy - edge, iw + edge * 2, ih + edge * 2);
+        Graphics.DrawTexture(frame, Texture2D.whiteTexture, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(0.08f, 0.09f, 0.11f, 1f));
+        Graphics.DrawTexture(new Rect(ix, iy, iw, ih), _poseInset);
+        GL.PopMatrix();
+        RenderTexture.active = prev;
+    }
+
     static bool PoseEyeLift(TunerSession s)
     {
         if (!_poseFree.TryGetValue(s.Name, out var free)) return false;
@@ -224,6 +302,28 @@ public static partial class MCPTestBridge
         _poseEye = SessionState.GetBool(SS_POSE_EYE, false);
         _poseUndoSteps = SessionState.GetInt(SS_POSE_UNDO, 0);
         _poseRedoSteps = SessionState.GetInt(SS_POSE_REDO, 0);
+        foreach (var path in SessionState.GetString("SaturaPose.Touched", "").Split('\n'))
+        {
+            if (string.IsNullOrEmpty(path)) continue;
+            var o = AssetDatabase.LoadMainAssetAtPath(path);
+            if (o == null) continue;
+            _poseTouched.Add(o);
+            var clean = SessionState.GetString("SaturaPose.Clean." + path, "");
+            if (clean.Length > 0) _poseClean[o] = clean;
+        }
+    }
+
+    static void PoseKeepTouched()
+    {
+        var paths = new List<string>();
+        foreach (var o in _poseTouched)
+        {
+            if (o == null || !EditorUtility.IsPersistent(o)) continue;
+            var path = AssetDatabase.GetAssetPath(o);
+            paths.Add(path);
+            if (_poseClean.TryGetValue(o, out var clean)) SessionState.SetString("SaturaPose.Clean." + path, clean);
+        }
+        SessionState.SetString("SaturaPose.Touched", string.Join("\n", paths));
     }
 
     static void PoseRemember()
@@ -369,9 +469,31 @@ public static partial class MCPTestBridge
         return key != null ? key.Groups.FirstOrDefault(g => g.Id == _poseGroup) : null;
     }
 
+    static List<KeyValuePair<SaturaPoseKey, SaturaPoseHandle>> PoseCopyTargets(SaturaPoseBoard b, SaturaPoseHandle src)
+    {
+        var list = new List<KeyValuePair<SaturaPoseKey, SaturaPoseHandle>>();
+        if (b == null || src == null || src.Take == null) return list;
+        SaturaPoseKey from = null;
+        SaturaPoseGroup group = null;
+        foreach (var k in b.Keys)
+            foreach (var g in k.Groups)
+                if (g.Handles.Contains(src)) (from, group) = (k, g);
+        if (group == null) return list;
+        foreach (var k in b.Ordered())
+        {
+            if (k == from) continue;
+            var g = k.Groups.FirstOrDefault(x => x.Id == group.Id);
+            var h = g != null ? g.Handles.FirstOrDefault(x => x.Label == src.Label && x.Kind == src.Kind && x.PutBack != null) : null;
+            if (h != null) list.Add(new KeyValuePair<SaturaPoseKey, SaturaPoseHandle>(k, h));
+        }
+        return list;
+    }
+
     static SaturaPoseHandle PoseHandle(SaturaPoseBoard b, string id)
     {
         if (b == null || string.IsNullOrEmpty(id)) return null;
+        foreach (var s in b.Supports)
+            if (s.Id == id) return s;
         foreach (var k in b.Keys)
         {
             foreach (var t in k.Times)
@@ -432,6 +554,7 @@ public static partial class MCPTestBridge
         }
         if (owners.Length == 0) return;
         foreach (var o in owners) _poseTouched.Add(o);
+        PoseKeepTouched();
         if (fresh) PoseKeepSteps(_poseUndoSteps + 1, 0);
         Undo.RecordObjects(owners, POSE_UNDO + label);
         Undo.SetCurrentGroupName(POSE_UNDO + label);
@@ -602,7 +725,7 @@ public static partial class MCPTestBridge
             if (o == null) continue;
             if (EditorUtility.IsPersistent(o))
             {
-                if (EditorUtility.IsDirty(o)) return true;
+                if (EditorUtility.IsDirty(o) || (_poseClean.TryGetValue(o, out var clean) && PoseSnapshot(o) != clean)) return true;
                 continue;
             }
             if (Application.isPlaying) continue;
@@ -622,6 +745,7 @@ public static partial class MCPTestBridge
             if (o == null) continue;
             if (EditorUtility.IsPersistent(o))
             {
+                EditorUtility.SetDirty(o);
                 AssetDatabase.SaveAssetIfDirty(o);
                 _poseClean[o] = PoseSnapshot(o);
                 _poseTouched.Remove(o);
@@ -637,6 +761,7 @@ public static partial class MCPTestBridge
             }
             if (!scenes.Contains(go.scene)) scenes.Add(go.scene);
         }
+        PoseKeepTouched();
         foreach (var scene in scenes)
             if (scene.isDirty && !string.IsNullOrEmpty(scene.path)) EditorSceneManager.SaveScene(scene);
         PoseRedraw();
@@ -749,9 +874,20 @@ public static partial class MCPTestBridge
             _poseLabels = a.flag;
             return null;
         }
+        if (a.op == "space")
+        {
+            PoseGizmos.World = a.flag;
+            return null;
+        }
         if (a.op == "clear")
         {
             SessionState.SetFloat(SS_POSE_CLEAR + a.session, a.value);
+            return null;
+        }
+        if (a.op == "inset")
+        {
+            _poseInsetBig = a.flag;
+            _poseInsetArea = Mathf.Clamp(a.value, 0.2f, 1f);
             return null;
         }
         if (a.op == "eye")
@@ -833,6 +969,28 @@ public static partial class MCPTestBridge
                 }
                 _poseReply = PoseFocusJson(b, a.session);
                 return null;
+            case "copy":
+            {
+                var src = PoseHandle(b, a.id);
+                if (src == null) return "no handle '" + a.id + "'";
+                var targets = PoseCopyTargets(b, src).Where(t => string.IsNullOrEmpty(a.key) || t.Key.Id == a.key).ToList();
+                if (targets.Count == 0) return "nowhere to copy " + src.Label;
+                var owners = PoseLive(targets.SelectMany(t => t.Value.Owners).Concat(src.Owners));
+                PoseBefore(owners, PoseNewGesture(), "Copy " + src.Label);
+                try
+                {
+                    var data = src.Take();
+                    foreach (var t in targets) t.Value.PutBack(data);
+                }
+                catch (Exception e)
+                {
+                    PoseTouch(owners);
+                    return src.Label + ": " + (e is TargetInvocationException && e.InnerException != null ? e.InnerException.Message : e.Message);
+                }
+                PoseTouch(owners);
+                PoseReapply(b);
+                return null;
+            }
             case "check":
                 return PoseCheckStart(b, a.key);
             case "play":
@@ -942,6 +1100,10 @@ public static partial class MCPTestBridge
         sb.Append(",\"shown\":").Append(_poseShown ? "true" : "false");
         sb.Append(",\"labels\":").Append(_poseLabels ? "true" : "false");
         sb.Append(",\"eye\":").Append(_poseEye ? "true" : "false");
+        sb.Append(",\"inset\":");
+        if (_poseInsetShown) sb.Append('[').Append(_poseInsetSmall.x.ToString("0.####", Inv)).Append(',').Append(_poseInsetSmall.y.ToString("0.####", Inv)).Append(',').Append(_poseInsetSmall.width.ToString("0.####", Inv)).Append(',').Append(_poseInsetSmall.height.ToString("0.####", Inv)).Append(']');
+        else sb.Append("null");
+        sb.Append(",\"insetBig\":").Append(_poseInsetShown && _poseInsetBig ? "true" : "false");
         sb.Append(",\"eyeCan\":").Append(PoseBoardNow()?.Eye != null ? "true" : "false");
         sb.Append(",\"eyeAuto\":").Append(PoseBoardNow() is SaturaPoseBoard eb && eb.Eye != null && PoseEyeAuto(eb) ? "true" : "false");
         PoseSteps(out int undoSteps, out int redoSteps);

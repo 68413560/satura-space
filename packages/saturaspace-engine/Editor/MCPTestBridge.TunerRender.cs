@@ -1313,6 +1313,7 @@ public static partial class MCPTestBridge
         stage = TpNow();
         DrawTunerGizmos(s, now);
         DrawTunerCanvasFrame(s, view, proj);
+        DrawPoseEyeInset(s);
         TpAdd(TP_GIZMOS, stage);
         stage = TpNow();
         SealTunerAlpha(s);

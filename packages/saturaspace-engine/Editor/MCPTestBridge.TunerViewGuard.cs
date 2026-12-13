@@ -43,7 +43,7 @@ public static partial class MCPTestBridge
         var assets = new HashSet<string>();
         foreach (var o in mark.CleanAssets)
         {
-            if (o == null || !EditorUtility.IsDirty(o)) continue;
+            if (o == null || !EditorUtility.IsDirty(o) || _poseTouched.Contains(o)) continue;
             EditorUtility.ClearDirty(o);
             assets.Add(AssetDatabase.GetAssetPath(o));
         }

@@ -560,7 +560,7 @@ public static partial class MCPTestBridge
 
     static void PoseLiveJson(StringBuilder sb)
     {
-        sb.Append(",\"selected\":").Append(JStr(PoseSelectedId() ?? "")).Append(",\"drawn\":[");
+        sb.Append(",\"selected\":").Append(JStr(PoseSelectedId() ?? "")).Append(",\"selectedLabel\":").Append(JStr(PoseGizmos.SelectedLabel)).Append(",\"world\":").Append(PoseGizmos.World ? "true" : "false").Append(",\"copyKeys\":[").Append(string.Join(",", PoseCopyTargets(PoseBoardNow(), PoseHandle(PoseBoardNow(), PoseSelectedId())).Select(t => "{\"id\":" + JStr(t.Key.Id) + ",\"title\":" + JStr(t.Key.Title) + "}"))).Append("]").Append(",\"drawn\":[");
         for (int i = 0; i < _poseDrawn.Count; i++)
         {
             if (i > 0) sb.Append(',');

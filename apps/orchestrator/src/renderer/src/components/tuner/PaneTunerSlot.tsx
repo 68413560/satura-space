@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useFloating } from '../../lib/floating'
 import { BarXScroll } from '../workbench/BarXScroll'
@@ -299,6 +300,8 @@ function tunerPendingLabel(reason: string, unity: string): string {
 }
 
 type TunerPanelState = 'connecting' | 'busy' | 'refreshing' | 'live' | 'revealed' | 'headless-graphics' | 'no-unity' | 'unity-down' | 'hub' | 'scratchpad' | 'missing-view' | 'scene-not-open' | 'no-frames'
+
+const POSE_CAMS = 'satura.tuner.poseCams'
 
 export function PaneTunerSlot({
   tabId,
@@ -2412,12 +2415,43 @@ export function PaneTunerSlot({
     },
     [projectPath, session, animError]
   )
+  const poseCamsRef = useRef<Record<string, Orbit> | null>(null)
+  const poseCams = useCallback((): Record<string, Orbit> => {
+    if (!poseCamsRef.current) {
+      try {
+        poseCamsRef.current = JSON.parse(localStorage.getItem(POSE_CAMS) ?? '{}') as Record<string, Orbit>
+      } catch {
+        poseCamsRef.current = {}
+      }
+    }
+    return poseCamsRef.current
+  }, [])
+  const poseCamKeyRef = useRef('')
+  const [poseCopyAt, setPoseCopyAt] = useState<{ x: number; y: number } | null>(null)
+  const poseCopyFrom = useRef('')
+  const poseCopyMenu = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!poseCopyAt) return
+    const away = (e: MouseEvent): void => {
+      if (poseCopyMenu.current && e.target instanceof Node && poseCopyMenu.current.contains(e.target)) return
+      setPoseCopyAt(null)
+    }
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setPoseCopyAt(null)
+    }
+    window.addEventListener('mousedown', away)
+    window.addEventListener('keydown', esc)
+    return () => {
+      window.removeEventListener('mousedown', away)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [poseCopyAt])
   const sendPoseBoard = useCallback(
     (req: TunerPoseBoardRequest) => {
       if (!phone && (req.op === 'key' || req.op === 'group' || req.op === 'board' || req.op === 'variant')) setSelection(NO_SELECTION)
       return window.api.tuner.poseBoard(projectPath, session, req).then((r) => {
         if (!r.ok) animError(r.error)
-        const focus = r.ok && req.op === 'key' ? parseTunerPoseFocus(r.data) : null
+        const focus = r.ok && req.op === 'key' && !poseCams()[poseCamKeyRef.current] ? parseTunerPoseFocus(r.data) : null
         if (focus) {
           const least = 0.25
           console.info(`[tuner] pose group ${focus.group} frames ${focus.size.map((v) => v.toFixed(2)).join('x')}${focus.yaw !== undefined ? ` from yaw ${focus.yaw.toFixed(0)} (hidden from here)` : ''}`)
@@ -2426,8 +2460,38 @@ export function PaneTunerSlot({
         return r
       })
     },
-    [projectPath, session, animError, phone, setSelection]
+    [projectPath, session, animError, phone, setSelection, poseCams]
   )
+  const poseWorld = poseBoard ? poseBoard.world : null
+  const poseInsetRect = useRef<[number, number, number, number] | null>(null)
+  poseInsetRect.current = poseBoard && !phone ? poseBoard.inset : null
+  const poseInsetBig = useRef(false)
+  const poseInsetSend = useCallback(
+    (big: boolean, area: number) => {
+      if (poseInsetBig.current === big) return
+      poseInsetBig.current = big
+      void window.api.tuner.poseBoard(projectPath, session, { op: 'inset', flag: big, value: area })
+    },
+    [projectPath, session]
+  )
+  const poseInsetMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const r = poseInsetRect.current
+      if (!r && !poseInsetBig.current) return
+      const box = e.currentTarget.getBoundingClientRect()
+      const x = (e.clientX - box.left) / Math.max(1, box.width)
+      const y = (e.clientY - box.top) / Math.max(1, box.height)
+      const inside = !!r && x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]
+      const panel = e.currentTarget.querySelector('[data-tuner-timeline-overlay]')?.firstElementChild
+      const top = panel ? panel.getBoundingClientRect().top : box.bottom
+      poseInsetSend(inside, Math.min(1, Math.max(0.2, (top - box.top) / Math.max(1, box.height))))
+    },
+    [poseInsetSend]
+  )
+  const poseInsetLeave = useCallback(() => poseInsetSend(false, 1), [poseInsetSend])
+  useEffect(() => {
+    if (poseWorld !== null && poseWorld !== (space === 'global')) void window.api.tuner.poseBoard(projectPath, session, { op: 'space', flag: space === 'global' })
+  }, [poseWorld, space, projectPath, session])
   const frameStaging = useCallback(
     (path: string) => {
       void window.api.tuner.staging(projectPath, session, { op: 'focus', path }).then((r) => {
@@ -2436,7 +2500,7 @@ export function PaneTunerSlot({
         const center = vec(d?.center)
         const size = vec(d?.size)
         if (!center || !size) return
-        const least = 0.3
+        const least = 0.08
         tunerShot({ session, bounds: { center, size: [Math.max(size[0], least), Math.max(size[1], least), Math.max(size[2], least)] }, pad: 1.25 })
       })
     },
@@ -2447,9 +2511,27 @@ export function PaneTunerSlot({
   const poseFrameKey = posePath ? `${posePath}/${poseBoard?.variant ?? 0}` : ''
   useEffect(() => {
     if (!poseFrameKey || !posePath) return
-    const t = setTimeout(() => frameStaging(posePath), 700)
-    return () => clearTimeout(t)
-  }, [poseFrameKey, posePath, frameStaging])
+    const key = `${projectPath}|${poseFrameKey}`
+    poseCamKeyRef.current = key
+    const saved = poseCams()[key]
+    const t = setTimeout(() => (saved ? tunerShot({ session, orbit: saved, ms: 350 }) : frameStaging(posePath)), 700)
+    let keep = 0
+    const start = window.setTimeout(() => {
+      keep = window.setInterval(() => {
+        const o = memory.orbit
+        if (!o || poseCamKeyRef.current !== key) return
+        const cams = poseCams()
+        if (JSON.stringify(cams[key]) === JSON.stringify(o)) return
+        cams[key] = o
+        localStorage.setItem(POSE_CAMS, JSON.stringify(cams))
+      }, 1000)
+    }, 2500)
+    return () => {
+      clearTimeout(t)
+      clearTimeout(start)
+      clearInterval(keep)
+    }
+  }, [poseFrameKey, posePath, frameStaging, projectPath, session, memory, poseCams])
   const fetchStagingReport = useCallback(
     async (path: string) => {
       const r = await window.api.tuner.staging(projectPath, session, { op: 'report', path })
@@ -2655,7 +2737,7 @@ export function PaneTunerSlot({
   )
 
   const viewportArea = (
-    <div className="relative isolate h-full min-h-0" data-tuner-viewport-area>
+    <div className="relative isolate h-full min-h-0" data-tuner-viewport-area onPointerMoveCapture={poseInsetMove} onPointerLeave={poseInsetLeave}>
       {viewport}
       {canvasPick && live && (
         <>
@@ -3049,6 +3131,76 @@ export function PaneTunerSlot({
           <>
             {editTools && (
               <>
+                {poseBoard?.selected ? (
+                  <div className="flex items-center gap-1.5 rounded-md bg-sky-400/15 py-0.5 pl-2 pr-0.5 text-[11px] text-sky-100" data-tool-group="pose-handle">
+                    <span className="max-w-44 truncate" data-ti-tip="A pose handle is selected: its rings and arrows take the drag">{poseBoard.selectedLabel || 'Pose handle'}</span>
+                    {poseBoard.copyKeys.length > 0 && (
+                      <button
+                        type="button"
+                        className={`rounded px-1.5 py-0.5 hover:bg-white/10 hover:text-white ${poseCopyAt ? 'bg-white/10 text-white' : 'text-sky-200/80'}`}
+                        onMouseDown={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          poseCopyFrom.current = poseBoard.selected
+                          const r = e.currentTarget.getBoundingClientRect()
+                          setPoseCopyAt((o) => (o ? null : { x: r.left, y: r.bottom + 4 }))
+                        }}
+                        data-ti-tip="Copy this point (move, turn and influence) to the same handle on other key poses"
+                      >
+                        Copy to
+                      </button>
+                    )}
+                    {poseCopyAt &&
+                      poseBoard.copyKeys.length > 0 &&
+                      createPortal(
+                        <div
+                          ref={poseCopyMenu}
+                          style={{ position: 'fixed', left: poseCopyAt.x, top: poseCopyAt.y }}
+                          className="z-[1000] flex min-w-36 flex-col rounded-md border border-white/10 bg-neutral-900 p-1 text-[11px] text-neutral-200 shadow-lg"
+                          data-pose-copy-menu
+                        >
+                          {poseBoard.copyKeys.map((k) => (
+                            <button
+                              key={k.id}
+                              type="button"
+                              className="rounded px-2 py-1 text-left hover:bg-white/10"
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                setPoseCopyAt(null)
+                                void sendPoseBoard({ op: 'copy', id: poseCopyFrom.current, key: k.id })
+                              }}
+                            >
+                              {k.title || k.id}
+                            </button>
+                          ))}
+                          {poseBoard.copyKeys.length > 1 && (
+                            <button
+                              type="button"
+                              className="mt-0.5 rounded border-t border-white/10 px-2 py-1 text-left hover:bg-white/10"
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                setPoseCopyAt(null)
+                                void sendPoseBoard({ op: 'copy', id: poseCopyFrom.current, key: '' })
+                              }}
+                            >
+                              All key poses
+                            </button>
+                          )}
+                        </div>,
+                        document.body
+                      )}
+                    <button
+                      type="button"
+                      className="rounded px-1.5 py-0.5 text-sky-200/80 hover:bg-white/10 hover:text-white"
+                      onClick={() => void sendPoseBoard({ op: 'select', id: '' })}
+                      data-ti-tip="Release the handle (Esc)"
+                    >
+                      Esc
+                    </button>
+                  </div>
+                ) : (
                 <div className="flex items-center rounded-md bg-white/5 p-px" data-tool-group="tools">
                   <button
                     type="button"
@@ -3091,6 +3243,7 @@ export function PaneTunerSlot({
                     <SquareDashed className="h-3.5 w-3.5" />
                   </button>
                 </div>
+                )}
                 <span aria-hidden data-tool-sep="handles" className="mx-1 h-4 w-px shrink-0 bg-white/10" />
                 <button
                   type="button"

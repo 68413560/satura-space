@@ -56,7 +56,8 @@ public static partial class MCPTestBridge
             public Vector3 anchor, normal;
             public Vector2 gui, pivot;
             public Rect tag, global;
-            public bool layered, isGlobal;
+            public bool layered, isGlobal, reaches;
+            public Vector3 reach;
             public string name, value, say;
             public float valueW, zoom = 1f;
             public readonly List<Part> parts = new List<Part>();
@@ -137,6 +138,12 @@ public static partial class MCPTestBridge
         const int ControlId = 0x5C0051A1;
 
         public static string Selected => selId;
+        public static bool World
+        {
+            get => SessionState.GetBool("SaturaPose.World", false);
+            set => SessionState.SetBool("SaturaPose.World", value);
+        }
+        public static string SelectedLabel => selId == null ? "" : items.FirstOrDefault(i => i.h.Id == selId)?.h.Label ?? "";
 
         public static void Deselect()
         {
@@ -152,6 +159,13 @@ public static partial class MCPTestBridge
             selId = slider ? null : id;
             _poseSliderSel = slider ? id : null;
             _poseSent.Clear();
+        }
+
+        public static bool SelectedAt(out Vector3 at)
+        {
+            var it = selId != null ? items.FirstOrDefault(i => i.h.Id == selId && i.ok) : null;
+            at = it != null ? it.anchor : Vector3.zero;
+            return it != null;
         }
 
         public static bool Hovered(out Vector3 at)
@@ -311,7 +325,9 @@ public static partial class MCPTestBridge
             return new Vector3(l.x / Or1(f.Scale.x), l.y / Or1(f.Scale.y), l.z / Or1(f.Scale.z));
         }
 
-        static Vector3 MoveAxis(SaturaPoseFrame f, string axes, int i) => axes.Length == 3 ? Unit(i) : Axis(f, i);
+        static Vector3 MoveAxis(SaturaPoseFrame f, string axes, int i, Quaternion local) => axes.Length != 3 ? Axis(f, i) : World ? Unit(i) : local * Unit(i);
+
+        static Quaternion MoveSpace(SaturaPoseHandle h, SaturaPoseFrame f) => h.Kind == SaturaPoseKind.Transform && h.Target != null ? h.Target.rotation : Spin(h) ?? f.Rotation;
 
         static Vector3 Axis(SaturaPoseFrame f, int i) => f.Rotation * (Unit(i) * (f.Scale[i] < 0f ? -1f : 1f));
 
@@ -380,7 +396,34 @@ public static partial class MCPTestBridge
             return best;
         }
 
+        static float Depth(Vector3 w) => cam ? Vector3.Dot(w - cam.transform.position, cam.transform.forward) : 0f;
+
+        static float RingHit(Part p, out float depth)
+        {
+            float best = 1e9f;
+            depth = Depth(p.at);
+            var pw = RingAt(p, 0f);
+            Vector2 prev = HandleUtility.WorldToGUIPoint(pw);
+            for (int i = 1; i <= 72; i++)
+            {
+                var nw = RingAt(p, i * 5f);
+                Vector2 next = HandleUtility.WorldToGUIPoint(nw);
+                float d = HandleUtility.DistancePointToLineSegment(mouse, prev, next);
+                if (d < best)
+                {
+                    best = d;
+                    depth = Depth((pw + nw) * 0.5f);
+                }
+                (pw, prev) = (nw, next);
+            }
+            return best;
+        }
+
         static bool picking;
+
+        static readonly Color SupportColor = new Color(0.58f, 0.64f, 0.72f);
+
+        static bool Support(SaturaPoseHandle h) => board != null && board.Supports.Contains(h);
 
         static float Big(Item it) => it.h.Id == selId || (drag != null && drag.id == it.h.Id) ? 1.6f : 1f;
 
@@ -407,8 +450,15 @@ public static partial class MCPTestBridge
                     fresh.Add(new Item { h = h, c = Palette[n++ % Palette.Length], tag = was != null ? was.tag : default(Rect), shown = was != null && was.shown, laid = was != null && was.laid, slot = was != null ? was.slot : 0 });
                 }
             }
-            if (_poseSliderSel != null) fresh.Clear();
-            else if (selId != null && fresh.Any(i => i.h.Id == selId)) fresh.RemoveAll(i => i.h.Id != selId);
+            if (board != null)
+                foreach (var h in board.Supports)
+                {
+                    if (fresh.Any(i => i.h.Id == h.Id)) continue;
+                    var was = items.FirstOrDefault(i => i.h.Id == h.Id);
+                    fresh.Add(new Item { h = h, c = SupportColor, tag = was != null ? was.tag : default(Rect), shown = was != null && was.shown, laid = was != null && was.laid, slot = was != null ? was.slot : 0 });
+                }
+            if (_poseSliderSel != null) fresh.RemoveAll(i => !Support(i.h));
+            else if (selId != null && fresh.Any(i => i.h.Id == selId)) fresh.RemoveAll(i => i.h.Id != selId && !Support(i.h));
             items.Clear();
             items.AddRange(fresh);
             if (drag != null && !items.Any(i => i.h.Id == drag.id)) drag = null;
@@ -417,7 +467,7 @@ public static partial class MCPTestBridge
             foreach (var it in items)
             {
                 Place(it);
-                if (!picking || !it.ok) continue;
+                if (!it.ok || (!picking && !(Support(it.h) && it.h.Id != selId))) continue;
                 var at = it.h.Kind == SaturaPoseKind.Direction || it.h.Kind == SaturaPoseKind.Angle ? it.f.Origin : it.anchor;
                 it.dot = true;
                 it.anchor = at;
@@ -484,19 +534,33 @@ public static partial class MCPTestBridge
             }
             else
             {
-                float best = 1e9f;
+                float best = 1e9f, bestDepth = 1e9f;
                 foreach (var it in items)
                 {
                     if (!it.ok || it.behind) continue;
                     foreach (var p in it.parts)
                     {
                         Vector2 a = HandleUtility.WorldToGUIPoint(p.at);
-                        float d = p.ring ? RingDistance(p) : p.line ? HandleUtility.DistancePointToLineSegment(mouse, HandleUtility.WorldToGUIPoint(p.from), a) : (a - mouse).magnitude;
-                        if (d >= p.r) continue;
-                        d -= (p.name == "main" ? 4f : 0f) + (it.h.Id == selId ? 6f : 0f) + (it.h.Id == lastHover && p.name == lastPart ? 3f : 0f);
-                        if (d < best)
+                        float d, depth;
+                        if (p.ring) d = RingHit(p, out depth);
+                        else if (p.line)
                         {
-                            best = d;
+                            Vector2 from = HandleUtility.WorldToGUIPoint(p.from);
+                            d = HandleUtility.DistancePointToLineSegment(mouse, from, a);
+                            float t = (a - from).sqrMagnitude < 1e-6f ? 1f : Mathf.Clamp01(Vector2.Dot(mouse - from, a - from) / (a - from).sqrMagnitude);
+                            depth = Depth(Vector3.Lerp(p.from, p.at, t));
+                        }
+                        else
+                        {
+                            d = (a - mouse).magnitude;
+                            depth = Depth(p.at);
+                        }
+                        if (d >= p.r) continue;
+                        d -= (it.h.Id == selId ? 2f : 0f) + (it.h.Id == lastHover && p.name == lastPart ? 3f : 0f);
+                        float eps = Mathf.Abs(depth) * 0.002f + 0.0005f;
+                        if (depth < bestDepth - eps || (depth <= bestDepth + eps && d < best))
+                        {
+                            (best, bestDepth) = (d, Mathf.Min(depth, bestDepth));
                             hover = it;
                             hoverPart = p.name;
                         }
@@ -585,6 +649,7 @@ public static partial class MCPTestBridge
             it.arms.Clear();
             it.ok = false;
             it.flat = false;
+            it.reaches = false;
             var h = it.h;
             try
             {
@@ -602,6 +667,11 @@ public static partial class MCPTestBridge
                     it.val = h.Kind == SaturaPoseKind.Surface ? (object)it.f.Origin : h.Get != null ? h.Get() : null;
                 }
                 it.say = h.Readout != null ? h.Readout() : null;
+                if (h.Reach != null)
+                {
+                    it.reach = h.Reach();
+                    it.reaches = !float.IsNaN(it.reach.x);
+                }
             }
             catch (Exception) { return; }
             if (it.val == null) return;
@@ -615,13 +685,14 @@ public static partial class MCPTestBridge
                     var p = tr ? h.Target.position : Local(f, (Vector3)it.val);
                     float u = Px(p) * Big(it);
                     string axes = tr ? "xyz" : h.AxesText ?? "xyz";
+                    var space = MoveSpace(h, f);
                     it.anchor = p;
                     it.parts.Add(new Part { name = "main", at = p, r = 9f });
                     foreach (char a in axes)
                     {
                         int ai = "xyz".IndexOf(a);
                         if (ai < 0) continue;
-                        var dir = MoveAxis(f, axes, ai);
+                        var dir = MoveAxis(f, axes, ai, space);
                         it.arms.Add(HandleUtility.WorldToGUIPoint(p + dir * u * 60f));
                         it.parts.Add(new Part { name = a.ToString(), at = p + dir * u * 56f, from = p + dir * u * 8f, r = 10f, line = true });
                     }
@@ -629,13 +700,13 @@ public static partial class MCPTestBridge
                         for (int i1 = i0 + 1; i1 < 3; i1++)
                         {
                             if (axes.IndexOf("xyz"[i0]) < 0 || axes.IndexOf("xyz"[i1]) < 0) continue;
-                            Vector3 a0 = MoveAxis(f, axes, i0) * u, a1 = MoveAxis(f, axes, i1) * u;
+                            Vector3 a0 = MoveAxis(f, axes, i0, space) * u, a1 = MoveAxis(f, axes, i1, space) * u;
                             it.parts.Add(new Part { name = "p" + (3 - i0 - i1), third = 3 - i0 - i1, at = p + (a0 + a1) * 15f, r = 9f, quad = new[] { p + (a0 + a1) * 9f, p + a0 * 21f + a1 * 9f, p + (a0 + a1) * 21f, p + a0 * 9f + a1 * 21f } });
                         }
                     var spin = tr ? movers <= 3 || Opens(h.Id) ? h.Target.rotation : (Quaternion?)null : Spin(h);
                     if (spin is Quaternion sq)
                         for (int i = 0; i < 3; i++)
-                            it.parts.Add(new Part { name = "r" + "xyz"[i], at = p, axis = sq * Unit(i), radius = u * 66f, r = 8f, ring = true });
+                            it.parts.Add(new Part { name = "r" + "xyz"[i], at = p, axis = (World ? Quaternion.identity : sq) * Unit(i), radius = u * 66f, r = 8f, ring = true });
                     break;
                 }
                 case SaturaPoseKind.Direction:
@@ -687,15 +758,19 @@ public static partial class MCPTestBridge
                     break;
                 case SaturaPoseKind.Surface:
                 {
-                    it.anchor = f.Origin;
-                    it.parts.Add(new Part { name = "main", at = it.anchor, r = 18f });
-                    var from = cam.transform.position;
-                    var to = it.anchor - from;
-                    if (!cam.orthographic && to.sqrMagnitude > 1e-6f && Physics.Raycast(from, to.normalized, out var hit, to.magnitude + 0.1f, ~(1 << 2), QueryTriggerInteraction.Ignore) && (hit.point - it.anchor).magnitude < 0.05f)
-                    {
-                        it.normal = hit.normal;
-                        it.flat = true;
-                    }
+                    var p = f.Origin;
+                    it.anchor = p;
+                    it.normal = SurfNormal(p);
+                    it.flat = true;
+                    SurfAxes(it.normal, out var ta, out var tb);
+                    float u = Px(p) * Big(it);
+                    it.parts.Add(new Part { name = "main", at = p, r = 9f });
+                    it.arms.Add(HandleUtility.WorldToGUIPoint(p + ta * u * 60f));
+                    it.parts.Add(new Part { name = "x", at = p + ta * u * 56f, from = p + ta * u * 8f, r = 10f, line = true });
+                    it.arms.Add(HandleUtility.WorldToGUIPoint(p + tb * u * 60f));
+                    it.parts.Add(new Part { name = "y", at = p + tb * u * 56f, from = p + tb * u * 8f, r = 10f, line = true });
+                    Vector3 a0 = ta * u, a1 = tb * u;
+                    it.parts.Add(new Part { name = "p2", third = 2, at = p + (a0 + a1) * 15f, r = 9f, quad = new[] { p + (a0 + a1) * 9f, p + a0 * 21f + a1 * 9f, p + (a0 + a1) * 21f, p + a0 * 9f + a1 * 21f } });
                     break;
                 }
                 default:
@@ -993,7 +1068,7 @@ public static partial class MCPTestBridge
                     break;
                 default:
                     kind = "Surface point";
-                    how = "Drag the target over the surfaces of the scene";
+                    how = "Drag an arrow or the square: the point slides along the surface it sits on";
                     break;
             }
             string value = Format(h, it.val);
@@ -1057,14 +1132,49 @@ public static partial class MCPTestBridge
             Handles.ConeHandleCap(0, p, Quaternion.LookRotation(dir), Px(p) * points, EventType.Repaint);
         }
 
+        static bool InFront(ref Vector3 a, ref Vector3 b)
+        {
+            if (!cam || cam.orthographic) return true;
+            var f = cam.transform.forward;
+            var o = cam.transform.position + f * (cam.nearClipPlane + 0.002f);
+            float da = Vector3.Dot(a - o, f), db = Vector3.Dot(b - o, f);
+            if (da < 0f && db < 0f) return false;
+            if (da < 0f) a = Vector3.Lerp(a, b, da / (da - db));
+            else if (db < 0f) b = Vector3.Lerp(a, b, da / (da - db));
+            return true;
+        }
+
+        static void Poly(float width, Vector3[] pts)
+        {
+            bool cut = false;
+            for (int i = 0; i + 1 < pts.Length && !cut; i++)
+            {
+                Vector3 a = pts[i], b = pts[i + 1];
+                if (!InFront(ref a, ref b) || a != pts[i] || b != pts[i + 1]) cut = true;
+            }
+            if (!cut && _poseFree.Count == 0)
+            {
+                Handles.DrawAAPolyLine(width, pts);
+                return;
+            }
+            for (int i = 0; i + 1 < pts.Length; i++)
+            {
+                Vector3 a = pts[i], b = pts[i + 1];
+                if (InFront(ref a, ref b)) Handles.DrawLine(a, b, width);
+            }
+        }
+
         static void Line(Vector3 a, Vector3 b, Color c, float width)
         {
+            if (!InFront(ref a, ref b)) return;
             Handles.color = Tone(c);
-            Handles.DrawAAPolyLine(width, a, b);
+            if (_poseFree.Count > 0) Handles.DrawLine(a, b, width);
+            else Handles.DrawAAPolyLine(width, a, b);
         }
 
         static void Dotted(Vector3 a, Vector3 b, Color c)
         {
+            if (!InFront(ref a, ref b)) return;
             Handles.color = Tone(c);
             Handles.DrawDottedLine(a, b, 3f);
         }
@@ -1097,7 +1207,7 @@ public static partial class MCPTestBridge
             arcPoints.Clear();
             for (int i = 0; i < n; i++) arcPoints.Add(AngleAt(f, from + (to - from) * i / (n - 1)));
             Handles.color = Tone(c);
-            Handles.DrawAAPolyLine(width, arcPoints.ToArray());
+            Poly(width, arcPoints.ToArray());
         }
 
         static void Sweep(SaturaPoseFrame f, float length, float turn0, float lift0, float turn1, float lift1, Color c, float width)
@@ -1110,7 +1220,7 @@ public static partial class MCPTestBridge
                 arcPoints.Add(DirAt(f, Mathf.Lerp(turn0, turn1, t), Mathf.Lerp(lift0, lift1, t), length));
             }
             Handles.color = c;
-            Handles.DrawAAPolyLine(width, arcPoints.ToArray());
+            Poly(width, arcPoints.ToArray());
         }
 
         static float Nice(float v)
@@ -1165,6 +1275,13 @@ public static partial class MCPTestBridge
             bool grip = part == "main" || part == "tag";
             float knob = grip ? 8.5f : focus ? 7.5f : 6.5f;
             var kc = c;
+            if (it.reaches && h.Kind == SaturaPoseKind.Point && Vector3.Distance(it.reach, it.anchor) > Px(it.anchor) * 6f)
+            {
+                Handles.color = Tone(A(c, 0.95f));
+                Vector3 ra = it.reach, rb = it.anchor;
+                if (InFront(ref ra, ref rb)) Handles.DrawDottedLine(ra, rb, 5f);
+                Disc3(it.reach, c);
+            }
             if (it.dot)
             {
                 Knob(it.anchor, hot ? 8f : 6f, c, hot);
@@ -1174,6 +1291,7 @@ public static partial class MCPTestBridge
             {
                 case SaturaPoseKind.Point:
                 case SaturaPoseKind.Transform:
+                case SaturaPoseKind.Surface:
                 {
                     var p = it.anchor;
                     float u = Px(p) * Big(it);
@@ -1278,24 +1396,23 @@ public static partial class MCPTestBridge
                     Knob(it.anchor, knob, kc, grip);
                     break;
                 }
-                case SaturaPoseKind.Surface:
-                {
-                    var p = it.anchor;
-                    var n = it.flat ? it.normal : -ViewDir(p);
-                    float u = Px(p), radius = u * (grip ? 18f : 15f);
-                    var a = Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.forward).normalized;
-                    var b = Vector3.Cross(n, a);
-                    var col = grip ? Lit(c) : c;
-                    Handles.color = Tone(A(c, grip ? 0.22f : 0.12f));
-                    Handles.DrawSolidDisc(p, n, radius);
-                    Circle(p, n, radius, A(Color.black, 0.45f), 4f);
-                    Circle(p, n, radius, col, 2f);
-                    foreach (var d in new[] { a, -a, b, -b }) Line(p + d * radius * 0.6f, p + d * radius * 1.5f, col, 2f);
-                    if (it.flat) Line(p, p + n * u * 16f, A(col, 0.9f), 1.5f);
-                    Knob(p, grip ? 6f : 4.5f, col, grip);
-                    break;
-                }
             }
+        }
+
+        static Vector3 SurfNormal(Vector3 p)
+        {
+            float best = 0.08f;
+            var n = Vector3.zero;
+            foreach (var d in new[] { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
+                if (Physics.Raycast(p + d * 0.05f, -d, out var hit, 0.12f, ~(1 << 2), QueryTriggerInteraction.Ignore) && (hit.point - p).magnitude < best)
+                    (best, n) = ((hit.point - p).magnitude, hit.normal);
+            return n != Vector3.zero ? n : Vector3.up;
+        }
+
+        static void SurfAxes(Vector3 n, out Vector3 a, out Vector3 b)
+        {
+            a = Vector3.Cross(Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.forward, n).normalized;
+            b = Vector3.Cross(n, a).normalized;
         }
 
         static void EyeFrameGui()
@@ -1497,10 +1614,10 @@ public static partial class MCPTestBridge
                     bool plane = d.part.Length == 2 && d.part[0] == 'p';
                     if (d.part == "main" || plane)
                     {
-                        var n = plane ? MoveAxis(f, axes, d.part[1] - '0') : axes.Length == 2 ? Axis(f, "xyz".IndexOf("xyz".Replace(axes[0].ToString(), "").Replace(axes[1].ToString(), ""))) : cam.transform.forward;
+                        var n = plane ? MoveAxis(f, axes, d.part[1] - '0', MoveSpace(h, f)) : axes.Length == 2 ? Axis(f, "xyz".IndexOf("xyz".Replace(axes[0].ToString(), "").Replace(axes[1].ToString(), ""))) : cam.transform.forward;
                         if (!OnPlane(ray, n, d.startWorld, out at)) return false;
                     }
-                    else if (!Along(ray, d.startWorld, MoveAxis(f, axes, "xyz".IndexOf(d.part)), out at)) return false;
+                    else if (!Along(ray, d.startWorld, MoveAxis(f, axes, "xyz".IndexOf(d.part), MoveSpace(h, f)), out at)) return false;
                     if (probe) return true;
                     var l = ToLocal(f, Local(f, d.startV) + at - d.grab);
                     var v = new Vector3(Round(l.x, 0.5f), Round(l.y, 0.5f), Round(l.z, 0.5f));
@@ -1572,10 +1689,17 @@ public static partial class MCPTestBridge
                 }
                 case SaturaPoseKind.Surface:
                 {
-                    if (!Physics.Raycast(ray, out var hit, 50f, ~(1 << 2), QueryTriggerInteraction.Ignore)) return false;
-                    at = hit.point;
+                    var n = it.normal;
+                    SurfAxes(n, out var ta, out var tb);
+                    if (d.part == "x" || d.part == "y")
+                    {
+                        if (!Along(ray, d.startWorld, d.part == "x" ? ta : tb, out at)) return false;
+                    }
+                    else if (!OnPlane(ray, n, d.startWorld, out at)) return false;
                     if (probe) return true;
-                    Put(it, hit.point, d.gesture);
+                    var want = d.startV + at - d.grab;
+                    if (Physics.Raycast(want + n * 0.25f, -n, out var hit, 0.5f, ~(1 << 2), QueryTriggerInteraction.Ignore)) want = hit.point;
+                    Put(it, want, d.gesture);
                     return true;
                 }
             }
@@ -1645,7 +1769,7 @@ public static partial class MCPTestBridge
                             startF = scrub ? Pct01(hover.h) : Num(hover.val),
                             startWorld = part != null ? part.at : hover.anchor,
                             axis = part != null && part.ring ? part.axis.normalized : Vector3.up,
-                            startRot = hover.h.Target != null ? hover.h.Target.rotation : Spin(hover.h) ?? Quaternion.identity,
+                            startRot = hover.h.Kind == SaturaPoseKind.Transform ? hover.h.Target.rotation : Spin(hover.h) ?? Quaternion.identity,
                             wasSelected = again,
                             down = mouse
                         };
