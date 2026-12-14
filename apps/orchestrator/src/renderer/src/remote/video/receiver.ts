@@ -3,7 +3,7 @@ import { unb64u } from '@shared/remote-e2e'
 import { GI_FAST, GI_RELIABLE } from '@shared/game-input'
 import { LINK_LABEL } from '@shared/remote-link'
 import { applyPatch, type Operation } from 'fast-json-patch'
-import type { TunerFrameMeta } from '@shared/tuner'
+import type { TunerFrameMeta, TunerPose } from '@shared/tuner'
 import { sameNetwork, type PhoneLinkDiag, type RtcPair } from '@shared/remote-link-diag'
 import { STEPS, type StreamPath, type StreamStep } from './steps'
 import { mark } from '../timing'
@@ -79,6 +79,20 @@ const CONNECT_MS = 12_000
 const VIDEO_DOWN_MS = 4000
 const VIDEO_RETRY_MS = 1000
 const CAPS_KEEP = 240
+const FULL_ASK_MS = 300
+const FULL_WARN_MS = 10_000
+
+function foldMetas(older: RvTunerMeta[], into: RvTunerMeta): RvTunerMeta {
+  const objects = new Map<string, TunerPose>()
+  let icons: TunerFrameMeta['icons']
+  for (const o of older) {
+    for (const p of o.meta.poses ?? []) if (p.id[0] === 'o') objects.set(p.id, p)
+    if (o.meta.icons) icons = o.meta.icons
+  }
+  for (const p of into.meta.poses ?? []) objects.delete(p.id)
+  if (!objects.size && (!icons || into.meta.icons)) return into
+  return { ...into, meta: { ...into.meta, poses: [...objects.values(), ...(into.meta.poses ?? [])], icons: into.meta.icons ?? icons } }
+}
 
 export type VideoDiag = PhoneLinkDiag['video'] & { rtc: PhoneLinkDiag['rtc'] }
 
@@ -159,6 +173,9 @@ export class VideoReceiver {
   private closed = false
   private metas: RvTunerMeta[] = []
   private lastMeta: TunerFrameMeta | null = null
+  private lastMetaN = 0
+  private fullAskedAt = 0
+  private fullWarnAt = 0
   private lastControlAt = 0
   private heardAt = 0
   private paintAt = 0
@@ -598,7 +615,7 @@ export class VideoReceiver {
       let i = -1
       for (let k = 0; k < this.metas.length; k++) if (this.metas[k].at <= cap + 2) i = k
       if (i >= 0) {
-        const m = this.metas[i]
+        const m = foldMetas(this.metas.slice(0, i), this.metas[i])
         this.metas.splice(0, i + 1)
         this.opts.onTunerFrame?.(m)
       }
@@ -614,6 +631,7 @@ export class VideoReceiver {
       this.control = ch
       ch.onopen = () => {
         this.lastMeta = null
+        this.lastMetaN = 0
         this.send({ t: 'caps', tdelta: true })
         this.askVideo('the stream channel opened')
         this.ping()
@@ -696,14 +714,23 @@ export class VideoReceiver {
     if (m.t === 'tframe') {
       let meta = m.frame.meta
       if (m.mp) {
-        if (!this.lastMeta) return
-        meta = applyPatch(this.lastMeta, m.mp as Operation[], false, false).newDocument
+        if (!this.lastMeta) return this.askFullMeta(`change ${m.n ?? '?'} came before the whole frame data`)
+        if (m.b !== undefined && m.b !== this.lastMetaN) return this.askFullMeta(`change ${m.n} builds on ${m.b}, this phone has ${this.lastMetaN}`)
+        try {
+          meta = applyPatch(this.lastMeta, m.mp as Operation[], false, false).newDocument
+        } catch (e) {
+          return this.askFullMeta(`change ${m.n ?? '?'} didn't apply: ${(e as Error).message}`)
+        }
       }
       if (!meta) return
       this.lastMeta = m.mp ? meta : structuredClone(meta)
+      this.lastMetaN = m.n ?? 0
       if (m.frame.key !== this.opts.source) return
       this.metas.push({ ...m.frame, meta: m.mp ? structuredClone(meta) : meta })
-      if (this.metas.length > 30) this.metas.splice(0, this.metas.length - 30)
+      if (this.metas.length > 30) {
+        const old = this.metas.splice(0, this.metas.length - 30)
+        this.metas[0] = foldMetas(old, this.metas[0])
+      }
       return
     }
     if (m.t === 'layout') {
@@ -711,6 +738,18 @@ export class VideoReceiver {
       return
     }
     if (m.t === 'error') console.log(`video: mac error ${m.message}`)
+  }
+
+  private askFullMeta(why: string): void {
+    this.lastMeta = null
+    this.lastMetaN = 0
+    const t = performance.now()
+    if (t - this.fullAskedAt < FULL_ASK_MS) return
+    this.fullAskedAt = t
+    this.send({ t: 'tfull' })
+    if (t - this.fullWarnAt < FULL_WARN_MS) return
+    this.fullWarnAt = t
+    console.warn(`video: Tuner frame data out of step (${why}), asking the desktop for all of it`)
   }
 
   private offset(): number | null {

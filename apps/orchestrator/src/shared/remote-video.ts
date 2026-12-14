@@ -29,6 +29,7 @@ export type RvPhoneMsg =
   | { t: 'set'; settings: Partial<RvSettings> }
   | { t: 'ping'; id: number; at: number }
   | { t: 'caps'; tdelta?: boolean }
+  | { t: 'tfull' }
   | { t: 'source'; source: string | null }
   | { t: 'layout'; on: boolean; tile?: { w: number; h: number } }
   | { t: 'diag'; diag: PhoneLinkDiag }
@@ -85,7 +86,7 @@ export type RvMacMsg =
   | { t: 'settings'; settings: RvSettings }
   | { t: 'stats'; stats: RvMacStats }
   | { t: 'error'; message: string }
-  | { t: 'tframe'; frame: Omit<RvTunerMeta, 'meta'> & { meta?: TunerFrameMeta }; mp?: unknown[] }
+  | { t: 'tframe'; frame: Omit<RvTunerMeta, 'meta'> & { meta?: TunerFrameMeta }; mp?: unknown[]; n?: number; b?: number }
   | { t: 'layout'; layout: RvLayout }
   | Exclude<RvRtc, { t: 'vstart' } | { t: 'vanswer' }>
 

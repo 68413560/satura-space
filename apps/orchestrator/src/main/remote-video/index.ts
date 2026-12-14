@@ -28,6 +28,7 @@ const LOG_MS = 5000
 const SOURCE_STALE_MS = 3000
 const VIEW_IDLE_MS = 15_000
 const VIEW_LOAD_MS = 20_000
+const TFRAME_FULL_MS = 1000
 
 export interface LinkInfo {
   calls: (cid: string | null) => LinkPeerDiag | null
@@ -50,6 +51,10 @@ interface Session {
   secret: Buffer | null
   tdelta: boolean
   lastMeta: object | null
+  metaN: number
+  metaBase: number
+  metaFullAt: number
+  metaFailLogged: boolean
   channels: DataChannel[]
   source: string | null
   wantSource: string | null
@@ -291,19 +296,35 @@ class RemoteVideo {
   }
 
   private sendTframe(s: Session, frame: RvTunerMeta): void {
-    if (!s.tdelta) return this.sendControl({ t: 'tframe', frame })
+    if (!s.tdelta) {
+      this.sendControl({ t: 'tframe', frame })
+      return
+    }
     const text = JSON.stringify(frame.meta)
     const meta = JSON.parse(text) as object
     const base = s.lastMeta
-    s.lastMeta = meta
-    if (base) {
+    const n = ++s.metaN
+    const at = now()
+    let msg: RvMacMsg = { t: 'tframe', frame, n }
+    let whole = true
+    if (base && at - s.metaFullAt < TFRAME_FULL_MS) {
       const patch = compare(base, meta)
       if (JSON.stringify(patch).length < text.length / 2) {
         const { meta: _meta, ...rest } = frame
-        return this.sendControl({ t: 'tframe', frame: rest, mp: patch })
+        msg = { t: 'tframe', frame: rest, mp: patch, n, b: s.metaBase }
+        whole = false
       }
     }
-    this.sendControl({ t: 'tframe', frame })
+    if (whole) s.metaFullAt = at
+    if (this.sendControl(msg)) {
+      s.lastMeta = meta
+      s.metaBase = n
+      return
+    }
+    s.lastMeta = null
+    if (s.metaFailLogged || !s.control?.isOpen()) return
+    s.metaFailLogged = true
+    console.log(`[remote-video] ${s.id} Tuner frame data ${n} (${Math.round(text.length / 1024)} KB) did not go out on the stream channel, the next one goes whole`)
   }
 
   private liveSources(): string[] {
@@ -494,6 +515,10 @@ class RemoteVideo {
       secret: this.linkInfo?.videoSecret(owner) ?? null,
       tdelta: false,
       lastMeta: null,
+      metaN: 0,
+      metaBase: 0,
+      metaFullAt: 0,
+      metaFailLogged: false,
       channels: [],
       source: null,
       wantSource,
@@ -716,6 +741,11 @@ class RemoteVideo {
       s.lastMeta = null
       return
     }
+    if (m.t === 'tfull') {
+      s.lastMeta = null
+      debugLog(`[remote-video] ${s.id} the phone asked for the full Tuner frame data`)
+      return
+    }
     if (m.t === 'set') {
       this.applySettings(s, m.settings)
       return
@@ -764,10 +794,14 @@ class RemoteVideo {
   private fromView(m: RvViewOut): void {
     const s = this.session
     if (!s || m.id !== s.vid) return
-    if (m.t === 'offer') return this.sendControl({ t: 'voffer', id: m.id, sdp: m.sdp, salt: b64u(s.vsalt ?? new Uint8Array(0)) })
+    if (m.t === 'offer') {
+      this.sendControl({ t: 'voffer', id: m.id, sdp: m.sdp, salt: b64u(s.vsalt ?? new Uint8Array(0)) })
+      return
+    }
     if (m.t === 'cand') {
       s.vlan?.ownCandidate(m.candidate)
-      return this.sendControl({ t: 'vcand', id: m.id, candidate: m.candidate, mid: m.mid })
+      this.sendControl({ t: 'vcand', id: m.id, candidate: m.candidate, mid: m.mid })
+      return
     }
     s.vstate = m.state
     if (m.state === 'connected') s.vlan?.release('video track connected')
@@ -817,12 +851,14 @@ class RemoteVideo {
     wc.send('rv:config', { id: s.source ? SUB_PREFIX + s.source : null, config: this.encoderConfig(s) })
   }
 
-  private sendControl(m: RvMacMsg): void {
+  private sendControl(m: RvMacMsg): boolean {
     const c = this.session?.control
-    if (!c || !c.isOpen()) return
+    if (!c || !c.isOpen()) return false
     try {
       lagSend(c, `control ${m.t}`, JSON.stringify(m))
+      return true
     } catch {
+      return false
     }
   }
 
