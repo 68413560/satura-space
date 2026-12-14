@@ -43,6 +43,20 @@ import { isKnownTabType } from '../../lib/tab-types'
 import type { ChildPlacement } from '@shared/agent-exec'
 import { forgetTabUse, pickRecentTab } from '../../lib/tab-mru'
 
+
+function attachedTree(tabs: Tab[], ownerId: string): Tab[] {
+  const out: Tab[] = []
+  const seen = new Set([ownerId])
+  for (let i = -1; i < out.length; i++) {
+    const id = i < 0 ? ownerId : out[i].id
+    for (const t of tabs) if (t.attachedTo === id && !seen.has(t.id)) {
+      seen.add(t.id)
+      out.push(t)
+    }
+  }
+  return out
+}
+
 export interface TabsSlice {
   tabsByWorkspace: Record<string, Tab[]>
   groupsByWorkspace: Record<string, TabGroup[]>
@@ -509,7 +523,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], TabsSlice> = (set, 
   moveTab: (tabId, targetGroupId, beforeTabId) => {
     const loc = locateTab(get(), tabId)
     if (!loc) return
-    const followers = (get().tabsByWorkspace[loc.workspaceId] ?? []).filter((t) => t.attachedTo === tabId)
+    const followers = attachedTree(get().tabsByWorkspace[loc.workspaceId] ?? [], tabId)
     const wasActive = (get().groupsByWorkspace[loc.workspaceId] ?? []).find((g) => g.id === loc.tab.groupId)?.activeTabId ?? null
     get().moveSingleTab(tabId, targetGroupId, beforeTabId)
     if (followers.length === 0) return
@@ -534,7 +548,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], TabsSlice> = (set, 
     const st = get()
     const loc = locateTab(st, ownerTabId)
     if (!loc) return
-    const followers = (st.tabsByWorkspace[loc.workspaceId] ?? []).filter((t) => t.attachedTo === ownerTabId)
+    const followers = attachedTree(st.tabsByWorkspace[loc.workspaceId] ?? [], ownerTabId)
     if (followers.length === 0) return
     const gone = new Set(followers.map((f) => f.id))
     for (const f of followers) endTabBackingSession(f)
@@ -819,6 +833,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], TabsSlice> = (set, 
     const placed = placeChildTab({
       layout,
       groups: st.groupsByWorkspace[workspaceId] ?? [],
+      tabs: st.tabsByWorkspace[workspaceId] ?? [],
       caller,
       placement: order.placement,
       tabId: uid(),

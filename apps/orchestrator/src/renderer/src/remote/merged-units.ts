@@ -25,7 +25,7 @@ export function groupUnits(s: AppState, workspaceId: string, tabs: Tab[]): TabUn
     .filter((t) => !isHead(t.attachedTo))
     .map((head) => {
       const attached = plan && head.contentType === 'terminal' ? tabs.filter((t) => t.attachedTo === head.id) : []
-      const segs = plan && attached.length ? flattenSegments(layoutSegments(head, attached, plan, s.viewerFileByTab)).map((v) => v.tab) : []
+      const segs = plan && attached.length ? flattenSegments(layoutSegments(head, attached, plan, s.viewerFileByTab, tabs)).map((v) => v.tab) : []
       return { head, members: [head, ...segs, ...attached.filter((t) => !segs.includes(t))] }
     })
 }

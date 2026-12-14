@@ -85,7 +85,7 @@ export function TabBar({
     .filter((t) => !(t.attachedTo && tabIds.has(t.attachedTo) && tabs.some((o) => o.id === t.attachedTo && o.contentType === 'terminal')))
     .map((head) => ({
       head,
-      segs: head.contentType === 'terminal' ? layoutSegments(head, tabs.filter((t) => t.attachedTo === head.id), plan, viewerFileByTab) : []
+      segs: head.contentType === 'terminal' ? layoutSegments(head, tabs.filter((t) => t.attachedTo === head.id), plan, viewerFileByTab, tabs) : []
     }))
 
   const displayLabel = (tab: Tab): string => tabDisplayLabel(tab, viewerFileByTab, reportTitles, tunerTitles)
@@ -167,13 +167,16 @@ export function TabBar({
     floatingWorktreeId ?? tabs.find((t) => t.id === activeTabId)?.worktreeId ?? worktrees[0]?.id ?? ''
 
 
+  const closeTitle = (tab: Tab, variant: 'plain' | 'head' | 'seg'): string =>
+    variant === 'seg' ? (tab.contentType === 'terminal' ? 'Close agent' : 'Close report') : variant === 'head' ? 'Close terminal and its reports' : 'Close tab'
+
   const renderTab = (tab: Tab, variant: 'plain' | 'head' | 'seg', seg?: SegmentView, owner?: Tab) => {
     const active = tab.id === activeTabId
     const agentStatus =
       tab.contentType === 'terminal' && tab.agentId
         ? agentRunStatusFor(tab, exitedPtyIds.includes(tab.ptyId), agentHookStatusByPty[tab.ptyId])
         : null
-    const label = seg?.trail.length ? seg.trail[seg.trail.length - 1] : agentStatus ? stripAgentStatusGlyph(displayLabel(tab)) : displayLabel(tab)
+    const label = seg?.trail.length && tab.contentType !== 'terminal' ? seg.trail[seg.trail.length - 1] : agentStatus ? stripAgentStatusGlyph(displayLabel(tab)) : displayLabel(tab)
     const viewerFile = viewerFileForTab(tab, viewerFileByTab)
     const dirty = !!viewerFile && dirtySet.has(viewerFile)
     const pulse = pulseByPty[tab.ptyId]
@@ -196,7 +199,7 @@ export function TabBar({
         data-tab-status={agentStatus ?? undefined}
         data-tab-id={tab.id}
         data-tab-label={tab.label}
-        data-seg-kind={variant === 'plain' ? undefined : variant === 'head' ? 'terminal' : 'report'}
+        data-seg-kind={variant === 'plain' ? undefined : variant === 'head' ? 'terminal' : tab.contentType === 'terminal' ? 'agent' : 'report'}
         data-seg-depth={seg ? seg.depth : undefined}
         data-seg-tab={seg ? tab.id : undefined}
         data-seg-owner={seg && owner ? owner.id : undefined}
@@ -316,8 +319,8 @@ export function TabBar({
               e.stopPropagation()
               requestCloseTab(tab.id, anchorFromElement(e.currentTarget))
             }}
-            title={variant === 'seg' ? 'Close report' : variant === 'head' ? 'Close terminal and its reports' : 'Close tab'}
-            aria-label={variant === 'seg' ? 'Close report' : variant === 'head' ? 'Close terminal and its reports' : 'Close tab'}
+            title={closeTitle(tab, variant)}
+            aria-label={closeTitle(tab, variant)}
             className={`flex h-5 shrink-0 items-center justify-center rounded text-ink-3 hover:bg-white/10 hover:text-ink ${variant === 'seg' ? 'w-4' : 'w-5'} ${
               active ? '' : 'opacity-0 group-hover:opacity-100'
             }`}

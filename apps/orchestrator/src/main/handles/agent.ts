@@ -1,5 +1,5 @@
 import { agentExecService } from '../agent-exec'
-import { defineHandle, sleep } from './registry'
+import { defineHandle, sleep, type HandleCtx } from './registry'
 import { agentAttentionSnapshot, agentNotifications, focusAgentPane } from '../agent-hooks/attention'
 
 const SHELL_SETTLE_MS = 1500
@@ -8,11 +8,11 @@ defineHandle({
   name: 'agent.spawn',
   side: 'main',
   description:
-    'Starts a Claude Code agent on Haiku in a new terminal tab of the project workspace and types prompt into it. Only Haiku is allowed, to keep test runs cheap. If the call has no terminal of its own, it opens a plain terminal first and spawns the agent from there. placement is tab, split or window. Returns the new agent id, label and placement, plus the workspace agent list.',
-  params: { prompt: 'Say hi in one short sentence, then stop.', label: '', placement: 'tab', model: 'haiku' },
+    'Starts a Claude Code agent on Haiku as a child of a terminal and types prompt into it. Only Haiku is allowed, to keep test runs cheap. from is the parent terminal (ptyId, or its first 8 characters); without it the call spawns from its own terminal, or opens a plain terminal first. placement is attached (inside the parent\'s tab), tab, right or down. Returns the new agent id and ptyId, label and placement, plus the workspace agent list.',
+  params: { prompt: 'Say hi in one short sentence, then stop.', label: '', placement: 'attached', model: 'haiku', from: '' },
   async run(p, ctx) {
     if (String(p.model ?? 'haiku').toLowerCase() !== 'haiku') throw new Error('agent.spawn only runs Haiku.')
-    let caller = ctx.paneKey
+    let caller = p.from ? await fullPty(ctx, String(p.from)) : ctx.paneKey
     if (!caller) {
       const opened = (await ctx.renderer('layout.open', { kind: 'terminal' })) as { tab?: { ptyId?: string } } | null
       caller = opened?.tab?.ptyId ?? ''
@@ -20,12 +20,34 @@ defineHandle({
       await sleep(SHELL_SETTLE_MS, ctx.signal)
     }
     const service = agentExecService()
-    const args = { agent: 'claude', model: 'haiku', prompt: String(p.prompt ?? ''), placement: String(p.placement ?? 'tab'), ...(p.label ? { label: String(p.label) } : {}) }
+    const args = { agent: 'claude', model: 'haiku', prompt: String(p.prompt ?? ''), placement: String(p.placement ?? 'attached'), ...(p.label ? { label: String(p.label) } : {}) }
     const res = await service.handle({ command: 'spawn', args, paneKey: caller, projectRoot: ctx.projectRoot })
     if (!res.ok) throw new Error(String(res.error ?? 'The spawn failed.'))
     const status = await service.handle({ command: 'status', args: {}, paneKey: caller, projectRoot: ctx.projectRoot })
     const { ok: _ok, ...spawned } = res
-    return { ...spawned, from: caller.slice(0, 8), agents: status.agents ?? [] }
+    return { ...spawned, ptyId: await fullPty(ctx, String(res.id)), from: caller.slice(0, 8), agents: status.agents ?? [] }
+  }
+})
+
+async function fullPty(ctx: HandleCtx, ref: string): Promise<string> {
+  const rows = (await ctx.renderer('terminal.reports', {})) as { ptyId: string }[] | null
+  const hit = (rows ?? []).find((r) => r.ptyId === ref || r.ptyId.startsWith(ref))
+  if (!hit) throw new Error(`No terminal ${ref} in this workspace.`)
+  return hit.ptyId
+}
+
+defineHandle({
+  name: 'agent.close',
+  side: 'main',
+  description: 'Closes child agent id the way its parent does with agents.close(id). from is the parent terminal (ptyId, or its first 8 characters). Returns the closed ids and the workspace agent list.',
+  params: { id: '', from: '' },
+  async run(p, ctx) {
+    const caller = await fullPty(ctx, String(p.from ?? ''))
+    const service = agentExecService()
+    const res = await service.handle({ command: 'close', args: { id: String(p.id ?? '') }, paneKey: caller, projectRoot: ctx.projectRoot })
+    if (!res.ok) throw new Error(String(res.error ?? 'The close failed.'))
+    const status = await service.handle({ command: 'status', args: {}, paneKey: caller, projectRoot: ctx.projectRoot })
+    return { closed: res.closed, agents: status.agents ?? [] }
   }
 })
 

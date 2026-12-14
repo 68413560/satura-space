@@ -75,7 +75,25 @@ export interface SegmentView {
   children: SegmentView[]
 }
 
-export function layoutSegments(owner: Tab, attached: Tab[], plan: ReportPlan, viewerFileByTab: Record<string, string>): SegmentView[] {
+function nestUnder(parent: SegmentView, kids: SegmentView[]): void {
+  const shift = (v: SegmentView): void => {
+    v.depth += parent.depth + 1
+    v.trail = [...parent.trail, ...v.trail]
+    v.children.forEach(shift)
+  }
+  for (const k of kids) {
+    shift(k)
+    k.parentTabId = parent.tab.id
+    k.parentFile = parent.file || `agent:${parent.tab.id}`
+  }
+  parent.children.push(...kids)
+}
+
+export function agentSegmentTitle(t: Tab): string {
+  return t.customLabel || t.generatedLabel || t.label
+}
+
+export function layoutSegments(owner: Tab, attached: Tab[], plan: ReportPlan, viewerFileByTab: Record<string, string>, all: Tab[] = attached, seen: Set<string> = new Set([owner.id])): SegmentView[] {
   const tabOfFile = new Map<string, Tab>()
   for (const t of attached) {
     const f = viewerFileByTab[t.id]
@@ -121,11 +139,19 @@ export function layoutSegments(owner: Tab, attached: Tab[], plan: ReportPlan, vi
   const used = new Set([...nodes.values()].map((v) => v.tab.id))
   for (const t of attached) {
     if (used.has(t.id)) continue
+    if (t.contentType === 'terminal') {
+      if (seen.has(t.id)) continue
+      seen.add(t.id)
+      const view: SegmentView = { tab: t, file: '', depth: 0, parentFile: null, parentTabId: null, trail: [agentSegmentTitle(t)], childCount: 0, children: [] }
+      nestUnder(view, layoutSegments(t, all.filter((x) => x.attachedTo === t.id), plan, viewerFileByTab, all, seen))
+      roots.push(view)
+      continue
+    }
     const file = viewerFileByTab[t.id] ?? ''
     const title = t.contentType === 'plugin' ? t.customLabel || t.label : plan.titleOf.get(file) ?? (file ? reportFallbackTitle(file) : 'Report')
     roots.push({ tab: t, file, depth: 0, parentFile: null, parentTabId: null, trail: [title], childCount: 0, children: [] })
   }
-  const rank = (v: SegmentView): number => (v.tab.contentType === 'plugin' ? 0 : isPlanReport(v.file) ? 1 : 2)
+  const rank = (v: SegmentView): number => (v.tab.contentType === 'plugin' ? 0 : isPlanReport(v.file) ? 1 : v.tab.contentType === 'terminal' ? 2 : 3)
   roots.sort((a, b) => rank(a) - rank(b))
   const settle = (v: SegmentView): number => {
     const total = v.children.reduce((n, c) => n + 1 + settle(c), 0)

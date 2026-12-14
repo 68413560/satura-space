@@ -26,7 +26,7 @@ export const SUBMIT_KEY = '\r'
 export const EXEC_COMMANDS = ['status', 'spawn', 'send', 'report', 'close'] as const
 export type ExecCommand = (typeof EXEC_COMMANDS)[number]
 
-export const CHILD_PLACEMENTS = ['tab', 'right', 'down'] as const
+export const CHILD_PLACEMENTS = ['attached', 'tab', 'right', 'down'] as const
 export type ChildPlacement = (typeof CHILD_PLACEMENTS)[number]
 
 export type ExecRunStatus = 'working' | 'needs-input' | 'finished' | 'exited'
@@ -259,9 +259,9 @@ export function planSpawn(
 ): Planned<{ plan: SpawnPlan }> {
   const caller = snapshot.terminals.find((t) => t.ptyId === callerPtyId)
   if (!caller) return { ok: false, error: 'Your terminal is not in this project.' }
-  const placement = (argText(args, 'placement').trim().toLowerCase() || 'tab') as ChildPlacement
+  const placement = (argText(args, 'placement').trim().toLowerCase() || 'attached') as ChildPlacement
   if (!CHILD_PLACEMENTS.includes(placement)) {
-    return { ok: false, error: 'placement must be tab, right or down.' }
+    return { ok: false, error: 'placement must be attached, tab, right or down.' }
   }
   const prompt = argText(args, 'prompt')
   const promptError = checkText(prompt, 'a prompt')

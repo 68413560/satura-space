@@ -6,6 +6,7 @@ export interface ChildTabInput {
   layout: TabGroupLayoutNode
   groups: TabGroup[]
   caller: Tab
+  tabs: Tab[]
   placement: ChildPlacement
   tabId: string
   ptyId: string
@@ -33,27 +34,48 @@ function emptyNeighbour(node: TabGroupLayoutNode, groupId: string, direction: 'h
   return emptyNeighbour(node.first, groupId, direction, groups) ?? emptyNeighbour(node.second, groupId, direction, groups)
 }
 
-export function placeChildTab(input: ChildTabInput): ChildTabPlacement | null {
-  const { layout, groups, caller, placement } = input
-  if (!groups.some((g) => g.id === caller.groupId)) return null
-  if (!collectGroupIds(layout).includes(caller.groupId)) return null
-  const direction = placement === 'right' ? 'horizontal' : 'vertical'
-  const reuse = placement === 'tab' ? null : emptyNeighbour(layout, caller.groupId, direction, groups)
-  const groupId = placement === 'tab' ? caller.groupId : (reuse ?? input.newGroupId)
-  const tab: Tab = {
+function childTab(input: ChildTabInput, groupId: string): Tab {
+  return {
     id: input.tabId,
-    worktreeId: caller.worktreeId,
+    worktreeId: input.caller.worktreeId,
     groupId,
     contentType: 'terminal',
     ptyId: input.ptyId,
     label: input.label,
     customLabel: input.customLabel,
     agentId: input.agentId,
-    parentPtyId: caller.ptyId,
+    parentPtyId: input.caller.ptyId,
     preview: false,
     sortOrder: input.sortOrder,
     createdAt: input.now
   }
+}
+
+export function placeChildTab(input: ChildTabInput): ChildTabPlacement | null {
+  const { layout, groups, caller, placement } = input
+  if (!groups.some((g) => g.id === caller.groupId)) return null
+  if (!collectGroupIds(layout).includes(caller.groupId)) return null
+  if (placement === 'attached') {
+    const tab: Tab = { ...childTab(input, caller.groupId), attachedTo: caller.id }
+    const linked = (id: string): boolean => {
+      for (let t = input.tabs.find((x) => x.id === id); t?.attachedTo; t = input.tabs.find((x) => x.id === t?.attachedTo)) if (t.attachedTo === caller.id) return true
+      return false
+    }
+    return {
+      tab,
+      layout,
+      groups: groups.map((g) => {
+        if (g.id !== caller.groupId) return g
+        let end = g.tabOrder.indexOf(caller.id)
+        while (end + 1 < g.tabOrder.length && linked(g.tabOrder[end + 1])) end++
+        return { ...g, tabOrder: [...g.tabOrder.slice(0, end + 1), tab.id, ...g.tabOrder.slice(end + 1)] }
+      })
+    }
+  }
+  const direction = placement === 'right' ? 'horizontal' : 'vertical'
+  const reuse = placement === 'tab' ? null : emptyNeighbour(layout, caller.groupId, direction, groups)
+  const groupId = placement === 'tab' ? caller.groupId : (reuse ?? input.newGroupId)
+  const tab = childTab(input, groupId)
   if (placement === 'tab') {
     return {
       tab,

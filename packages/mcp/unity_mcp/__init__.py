@@ -13,7 +13,7 @@ def guide_path() -> str:
 
 GUIDE = guide_path()
 
-_INSTRUCTIONS = f"""Satura Space connects you to the user's Unity project: Unity editors running in the background and streamed into the Satura Space app, and the app itself. One tool does everything: satura_exec runs your JavaScript with the unity, handles, video, report, tuner, drift and page APIs.
+_INSTRUCTIONS = f"""Satura Space ("ss" or "сс" for short) connects you to the user's Unity project: Unity editors running in the background and streamed into the Satura Space app, and the app itself. One tool does everything: satura_exec runs your JavaScript with the unity, handles, video, report, tuner, drift and page APIs.
 
 Questions get answered in the app. When the user asks what, why, where or how about the game, the scene, an object, a script, a value or Satura Space itself, or asks you to show or explain something, even in three words ("what's this?", "what's the monolith?", "where's the player?", "how do I play?", "what's the Tuner?"), show the answer before you write it: read {GUIDE}, then run satura_exec with drift.look to find out and drift.show to fly the camera to the subject or point at the app part while Drift, the app's jellyfish guide, explains. For example: await drift.show('ui:play', 'Press Play to run the game'). Then reply briefly in chat. A chat-only answer to such a question is incomplete, even when the code answers it. Otherwise Drift stays hidden.
 
@@ -40,13 +40,15 @@ Which call:
   Try something in isolation           pad = await scratchpad.create(name), then pad.exec(cs), pad.addPlayer()
   Editor stuck or off                  unity.dialogs(), unity.answer(button), unity.relaunch()
   Before git add or commit             env.list() or env.check(paths): files the user marked never-commit
-  The app's UI                         page, tuner.*, agents.*
+  The app's UI                         page, tuner.*
+  Spawn, message, close child agents   agents.spawn({{ prompt }}), agents.send(id, text), agents.close(id)
 
 Rules:
 - Test exactly what changed, and keep tests short: the fewest Play runs, restarts and handle calls that prove the change. Run a regression pass over the rest of the game only when the user asks for one.
 - One script can do several steps: await them in order and return what you need to see. Keep each step checkable; when a call throws, read the message before you go on.
 - Calls that wait on Unity end early with the reason when it isn't running, exited or stopped making progress. Read the message and do what it says; a longer timeout won't help.
 - To work on a scratchpad, use the object scratchpad.create(), start() or get() returns: the same calls as unity, with its own players(), addPlayer() and removePlayer(). For a multiplayer clone, use unity.at(folder).
+- "Spawn an agent through ss" means agents.spawn. The agent opens inside your tab as your child; keep its id and close it with agents.close(id) once you don't need it.
 - Ask before anything you can't take back: deleting objects, assets or scenes, wiping a scene, discarding the user's changes. Say what would be lost, and whether git has a copy, then wait for a yes."""
 
 class _PlainFastMCP(FastMCP):

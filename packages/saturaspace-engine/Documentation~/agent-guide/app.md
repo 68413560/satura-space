@@ -64,10 +64,12 @@ await app.windows()
 await logs.app({ lines: 100, grep: 'error' })
 await logs.console({ lines: 50 })
 await agents.status()
-await agents.spawn({ prompt: 'Fix the bobber', placement: 'right' })     // 'tab' | 'right' | 'down'
+await agents.spawn({ prompt: 'Fix the bobber' })     // placement: 'attached' (default) | 'tab' | 'right' | 'down'
 await agents.send(id, 'Status?'); await agents.report('Built the cast'); await agents.close(id)
 await sleep(500)
 ```
+
+"ss" or "сс" is short for Satura Space: "spawn an agent through ss" means `agents.spawn`. The new agent is your child. By default it opens inside your own tab, after your status and plan and before your reports, and its reports and agents open inside its segment. `spawn` returns its `id`; `agents.status()` lists your children. Close a child with `agents.close(id)` once you no longer need it.
 
 A target is a locator, a Tuner target or `{ x, y }`. In a Tuner, point, say and ask frame the subject with the scene camera unless `{ camera: false }`.
 
