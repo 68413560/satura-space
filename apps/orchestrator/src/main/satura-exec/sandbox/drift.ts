@@ -42,7 +42,7 @@ const UI: Record<string, UiPart> = {
     find: (_page, tuner) => tuner.timeline
   },
   toolbar: {
-    what: 'Tools for the scene view: Move, Rotate and Scale (W, E, R), Frame selected (F), Lighting, Grid, Scene camera, Gizmos, Effects and the animation timeline.',
+    what: 'Tools for the scene view: Move, Rotate and Scale (W, E, R), Frame selected (F), Lighting, Wireframe, Grid, Scene camera, Gizmos, Effects and the animation timeline.',
     find: (page) => page.locator(TUNER).first().locator('[data-tuner-toolbar]').first()
   },
   move: { what: 'The Move tool (W): drag the arrows in the scene view to move the selected object.', find: (page) => inTuner(page, 'Move') },
@@ -50,6 +50,7 @@ const UI: Record<string, UiPart> = {
   scale: { what: 'The Scale tool (R): drag the handles in the scene view to resize the selected object.', find: (page) => inTuner(page, 'Scale') },
   frame: { what: 'Frames the selected object in the scene view, like pressing F in Unity.', find: (page) => inTuner(page, 'Frame selected') },
   lighting: { what: "Turns the scene's lighting on or off in the scene view.", find: (page) => inTuner(page, 'Lighting') },
+  wireframe: { what: 'Draws the triangles of every mesh over the scene view, so you can see how dense the geometry is.', find: (page) => inTuner(page, 'Wireframe') },
   grid: { what: 'Shows or hides the grid in the scene view.', find: (page) => inTuner(page, 'Grid') },
   camera: { what: "Settings for the scene view's camera.", find: (page) => inTuner(page, 'Scene camera') },
   gizmos: { what: "Picks which gizmos the scene view draws, like Unity's Gizmos menu.", find: (page) => inTuner(page, 'Gizmos menu') },

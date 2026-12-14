@@ -760,7 +760,7 @@ public static partial class MCPTestBridge
         h = TunerMix(h, (uint)_tunerHierarchyGen);
         if (v != null)
         {
-            h = TunerMix(h, (v.SkyboxOff ? 1u : 0u) | (v.FogOff ? 2u : 0u) | (v.PostOff ? 4u : 0u) | (v.ParticlesOff ? 8u : 0u) | (v.LightingOff ? 16u : 0u));
+            h = TunerMix(h, (v.SkyboxOff ? 1u : 0u) | (v.FogOff ? 2u : 0u) | (v.PostOff ? 4u : 0u) | (v.ParticlesOff ? 8u : 0u) | (v.LightingOff ? 16u : 0u) | (v.WireAll ? 32u : 0u));
             if (v.AlwaysRefresh) h = TunerMix(h, (uint)(EditorApplication.timeSinceStartup / TUNER_FRAME_INTERVAL));
         }
         h = MixTunerLighting(h);

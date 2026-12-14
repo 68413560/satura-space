@@ -59,6 +59,7 @@ public static partial class MCPTestBridge
         public bool particles;
         public bool refresh;
         public bool lighting = true;
+        public bool wireframe;
         public float[] outline;
         public float[] outlineChild;
         public bool gizmos = true;
@@ -160,6 +161,9 @@ public static partial class MCPTestBridge
         public bool HasScriptGizmos;
         public string OutlineReport;
         public string WireReport;
+        public string MeshWireReport;
+        public int MeshWireDraws = -1;
+        public long MeshWireTris = -1;
         public string GizmoReport;
         public string Projection;
         public bool GizmosOff;
@@ -170,6 +174,7 @@ public static partial class MCPTestBridge
         public bool ParticlesOff;
         public bool AlwaysRefresh;
         public bool LightingOff;
+        public bool WireAll;
         public readonly StringBuilder GizmoLog = new StringBuilder(256);
         public readonly List<Component[]> ShownComps = new List<Component[]>();
         public readonly List<bool> ShownScript = new List<bool>();
@@ -397,6 +402,11 @@ public static partial class MCPTestBridge
         {
             changed = true;
             SaturaDebug.Log("[Tuner] " + s.Name + " scene settings: lighting " + OnOff(a.lighting));
+        }
+        if (SetTunerViewFlag(ref v.WireAll, a.wireframe))
+        {
+            changed = true;
+            SaturaDebug.Log("[Tuner] " + s.Name + " scene settings: wireframe " + OnOff(a.wireframe));
         }
         if (a.effects)
         {

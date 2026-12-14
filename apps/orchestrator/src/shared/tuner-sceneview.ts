@@ -22,6 +22,7 @@ export interface TunerSceneSettings {
   grid?: boolean
   effects?: TunerSceneEffects
   lighting?: boolean
+  wireframe?: boolean
 }
 
 const EFFECT_KEYS: readonly (keyof TunerSceneEffects)[] = ['skybox', 'fog', 'post', 'particles', 'refresh']
@@ -33,6 +34,7 @@ export function isTunerSceneEffects(v: unknown): v is TunerSceneEffects {
 export function tunerSceneSettingsArgs(s: TunerSceneSettings): Record<string, unknown> {
   const base: Record<string, unknown> = s.effects ? { gizmos: s.gizmos, effects: true, ...s.effects } : { gizmos: s.gizmos }
   if (s.grid !== undefined) base.showGrid = s.grid
+  if (s.wireframe !== undefined) base.wireframe = s.wireframe
   return s.lighting === undefined ? base : { ...base, lighting: s.lighting }
 }
 
@@ -171,7 +173,7 @@ export function isRgb(v: unknown): v is Rgb {
 export function isTunerSceneSettings(v: unknown): v is TunerSceneSettings {
   if (!v || typeof v !== 'object') return false
   const o = v as Record<string, unknown>
-  return typeof o.gizmos === 'boolean' && (o.effects === undefined || isTunerSceneEffects(o.effects)) && (o.lighting === undefined || typeof o.lighting === 'boolean') && (o.grid === undefined || typeof o.grid === 'boolean')
+  return typeof o.gizmos === 'boolean' && (o.effects === undefined || isTunerSceneEffects(o.effects)) && (o.lighting === undefined || typeof o.lighting === 'boolean') && (o.grid === undefined || typeof o.grid === 'boolean') && (o.wireframe === undefined || typeof o.wireframe === 'boolean')
 }
 
 export function isTunerTheme(v: unknown): v is TunerTheme {

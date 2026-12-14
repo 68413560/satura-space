@@ -21,6 +21,7 @@ import {
   Globe,
   Lightbulb,
   LightbulbOff,
+  Triangle,
   Loader2,
   MonitorOff,
   Move3d,
@@ -1054,8 +1055,8 @@ export function PaneTunerSlot({
 
   useEffect(() => {
     if (phase !== 'live' || !projectPath) return
-    window.api.tuner.sceneSettings(projectPath, session, { gizmos: viewPrefs.gizmos, grid: viewPrefs.grid, effects: sceneEffectsOf(viewPrefs.effects), lighting: viewPrefs.lighting })
-  }, [phase, projectPath, session, viewPrefs.gizmos, viewPrefs.grid, viewPrefs.effects, viewPrefs.lighting])
+    window.api.tuner.sceneSettings(projectPath, session, { gizmos: viewPrefs.gizmos, grid: viewPrefs.grid, effects: sceneEffectsOf(viewPrefs.effects), lighting: viewPrefs.lighting, wireframe: viewPrefs.wireframe })
+  }, [phase, projectPath, session, viewPrefs.gizmos, viewPrefs.grid, viewPrefs.effects, viewPrefs.lighting, viewPrefs.wireframe])
 
   useEffect(() => {
     const el = rootRef.current
@@ -3312,6 +3313,19 @@ export function PaneTunerSlot({
                     data-ti-tip={viewPrefs.lighting ? 'Scene lighting is on, so the view is lit like the game. Click to light everything evenly.' : 'Scene lighting is off: everything is lit evenly. Click to see the scene lights.'}
                   >
                     {viewPrefs.lighting ? <Lightbulb className="h-3.5 w-3.5" /> : <LightbulbOff className="h-3.5 w-3.5" />}
+                  </button>
+                )}
+                {view?.kind !== 'ui' && (
+                  <button
+                    type="button"
+                    data-scene-wireframe={viewPrefs.wireframe ? 'on' : 'off'}
+                    aria-pressed={viewPrefs.wireframe}
+                    className={toolbarBtn(viewPrefs.wireframe)}
+                    onClick={() => setViewPrefs({ wireframe: !viewPrefs.wireframe })}
+                    aria-label="Wireframe"
+                    data-ti-tip={viewPrefs.wireframe ? 'Wireframe is on: every mesh shows its triangles, so you can see how dense the geometry is. Click to hide them.' : 'Wireframe: show the triangles of every mesh to see how dense the geometry is'}
+                  >
+                    <Triangle className="h-3.5 w-3.5" />
                   </button>
                 )}
                 <span aria-hidden data-tool-sep="grid" className="mx-1 h-4 w-px shrink-0 bg-white/10" />

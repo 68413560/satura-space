@@ -137,18 +137,94 @@ public static partial class MCPTestBridge
     }
 
     static readonly Color TunerSelectedWireDefault = new Color(94f / 255f, 119f / 255f, 155f / 255f, 64f / 255f);
+    static readonly Color TunerMeshWireDefault = new Color(0f, 0f, 0f, 0.5f);
     static Material _tunerWireMat;
+    static Material _tunerMeshWireMat;
     static CommandBuffer _tunerWireCmd;
+    static CommandBuffer _tunerMeshWireCmd;
 
-    static Color TunerSelectedWireColor()
+    static Color TunerPrefColor(string key, Color fallback)
     {
-        var raw = EditorPrefs.GetString("Scene/Wireframe Selected", "");
+        var raw = EditorPrefs.GetString(key, "");
         var parts = raw.Split(';');
         float r, g, b, a;
         if (parts.Length == 5 && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, Inv, out r) && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, Inv, out g)
             && float.TryParse(parts[3], System.Globalization.NumberStyles.Float, Inv, out b) && float.TryParse(parts[4], System.Globalization.NumberStyles.Float, Inv, out a))
             return new Color(r, g, b, a);
-        return TunerSelectedWireDefault;
+        return fallback;
+    }
+
+    static Material NewTunerWireMaterial(string name)
+    {
+        var sh = Shader.Find("Hidden/Internal-Colored");
+        if (sh == null) return null;
+        var m = new Material(sh) { name = name, hideFlags = HideFlags.HideAndDontSave };
+        m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+        m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+        m.SetInt("_Cull", (int)CullMode.Back);
+        m.SetInt("_ZWrite", 0);
+        m.SetInt("_ZTest", (int)CompareFunction.LessEqual);
+        m.SetFloat("_ZBias", -1f);
+        return m;
+    }
+
+    static long TunerSubTris(TunerRend e, int sub)
+    {
+        var m = e.Skin != null ? e.Skin.sharedMesh : e.Filter != null ? e.Filter.sharedMesh : null;
+        if (m == null || sub >= m.subMeshCount || m.GetTopology(sub) != MeshTopology.Triangles) return 0;
+        return (long)(m.GetIndexCount(sub) / 3);
+    }
+
+    static void ExecuteTunerWire(CommandBuffer cmd)
+    {
+        var prev = RenderTexture.active;
+        GL.wireframe = true;
+        try { Graphics.ExecuteCommandBuffer(cmd); }
+        finally
+        {
+            GL.wireframe = false;
+            RenderTexture.active = prev;
+        }
+    }
+
+    static void DrawTunerMeshWire(TunerSession s, double now)
+    {
+        var v = TunerViewOf(s, false);
+        if (v == null) return;
+        if (!v.WireAll)
+        {
+            v.MeshWireDraws = -1;
+            v.MeshWireTris = -1;
+            LogTunerViewChange(s, ref v.MeshWireReport, null);
+            return;
+        }
+        if (_tunerMeshWireMat == null) _tunerMeshWireMat = NewTunerWireMaterial("_SaturaTunerMeshWire");
+        if (_tunerMeshWireMat == null) return;
+        _tunerMeshWireMat.SetColor("_Color", TunerPrefColor("Scene/Wireframe", TunerMeshWireDefault));
+        if (_tunerMeshWireCmd == null) _tunerMeshWireCmd = new CommandBuffer { name = "SaturaTunerMeshWire" };
+        var cmd = _tunerMeshWireCmd;
+        cmd.Clear();
+        Matrix4x4 view, proj;
+        TunerViewMatrices(s, s.Width, s.Height, out view, out proj);
+        cmd.SetRenderTarget(s.Target);
+        cmd.SetViewProjectionMatrices(view, proj);
+        int n = 0;
+        long tris = 0;
+        foreach (var d in s.Draws)
+        {
+            var e = d.Rend;
+            if (e.Kind != TunerKind.Mesh || e.Ps != null || !TunerDrawReady(d) || TunerCulledFar(v, e.R)) continue;
+            RecordTunerDraw(s, cmd, d, _tunerMeshWireMat, 0, now);
+            n++;
+            tris += TunerSubTris(e, d.Sub);
+        }
+        if (n != v.MeshWireDraws || tris != v.MeshWireTris)
+        {
+            v.MeshWireDraws = n;
+            v.MeshWireTris = tris;
+            LogTunerViewChange(s, ref v.MeshWireReport, "mesh wire: " + n + " draws, " + tris + " triangles");
+        }
+        if (n > 0) ExecuteTunerWire(cmd);
     }
 
     static void DrawTunerSelectionWire(TunerSession s, double now)
@@ -161,19 +237,9 @@ public static partial class MCPTestBridge
             LogTunerViewChange(s, ref v.WireReport, marked != null && marked.Count > 0 ? "wire: off (Selection Wire)" : null);
             return;
         }
-        if (_tunerWireMat == null)
-        {
-            var sh = Shader.Find("Hidden/Internal-Colored");
-            if (sh == null) return;
-            _tunerWireMat = new Material(sh) { name = "_SaturaTunerWire", hideFlags = HideFlags.HideAndDontSave };
-            _tunerWireMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            _tunerWireMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-            _tunerWireMat.SetInt("_Cull", (int)CullMode.Back);
-            _tunerWireMat.SetInt("_ZWrite", 0);
-            _tunerWireMat.SetInt("_ZTest", (int)CompareFunction.LessEqual);
-            _tunerWireMat.SetFloat("_ZBias", -1f);
-        }
-        _tunerWireMat.SetColor("_Color", TunerSelectedWireColor());
+        if (_tunerWireMat == null) _tunerWireMat = NewTunerWireMaterial("_SaturaTunerWire");
+        if (_tunerWireMat == null) return;
+        _tunerWireMat.SetColor("_Color", TunerPrefColor("Scene/Wireframe Selected", TunerSelectedWireDefault));
         if (_tunerWireCmd == null) _tunerWireCmd = new CommandBuffer { name = "SaturaTunerWire" };
         var cmd = _tunerWireCmd;
         cmd.Clear();
@@ -190,14 +256,6 @@ public static partial class MCPTestBridge
             n++;
         }
         LogTunerViewChange(s, ref v.WireReport, "wire: " + TunerMarkedNames(s, v) + " draws " + n);
-        if (n == 0) return;
-        var prev = RenderTexture.active;
-        GL.wireframe = true;
-        try { Graphics.ExecuteCommandBuffer(cmd); }
-        finally
-        {
-            GL.wireframe = false;
-            RenderTexture.active = prev;
-        }
+        if (n > 0) ExecuteTunerWire(cmd);
     }
 }

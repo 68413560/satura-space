@@ -1308,6 +1308,7 @@ public static partial class MCPTestBridge
         Shader.SetGlobalFloat(TunerUiZTestId, prevZTest);
         Shader.SetGlobalVector(TunerCameraPosId, prevCamPos);
         stage = TpNow();
+        DrawTunerMeshWire(s, now);
         DrawTunerSelectionWire(s, now);
         TpAdd(TP_WIRE, stage);
         stage = TpNow();

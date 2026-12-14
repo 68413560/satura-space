@@ -184,6 +184,7 @@ export interface TunerViewPrefs {
   gizmos: boolean
   grid: boolean
   lighting: boolean
+  wireframe: boolean
   rest: boolean
   canvasView: string
   canvasViewScene: string
@@ -200,7 +201,7 @@ export const DEFAULT_TUNER_VIEW_EFFECTS: TunerViewEffects = {
   refresh: false
 }
 
-const DEFAULT_TUNER_VIEW_PREFS: TunerViewPrefs = { orthographic: false, gizmos: true, grid: true, lighting: true, rest: false, canvasView: '', canvasViewScene: '', effects: DEFAULT_TUNER_VIEW_EFFECTS, camera: DEFAULT_TUNER_CAMERA }
+const DEFAULT_TUNER_VIEW_PREFS: TunerViewPrefs = { orthographic: false, gizmos: true, grid: true, lighting: true, wireframe: false, rest: false, canvasView: '', canvasViewScene: '', effects: DEFAULT_TUNER_VIEW_EFFECTS, camera: DEFAULT_TUNER_CAMERA }
 
 function sanitizeViewEffects(raw: unknown): TunerViewEffects {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
@@ -234,6 +235,7 @@ function sanitizeViewPrefs(raw: unknown): TunerViewPrefs {
     gizmos: typeof o.gizmos === 'boolean' ? o.gizmos : DEFAULT_TUNER_VIEW_PREFS.gizmos,
     grid: typeof o.grid === 'boolean' ? o.grid : DEFAULT_TUNER_VIEW_PREFS.grid,
     lighting: typeof o.lighting === 'boolean' ? o.lighting : DEFAULT_TUNER_VIEW_PREFS.lighting,
+    wireframe: typeof o.wireframe === 'boolean' ? o.wireframe : DEFAULT_TUNER_VIEW_PREFS.wireframe,
     rest: typeof o.rest === 'boolean' ? o.rest : DEFAULT_TUNER_VIEW_PREFS.rest,
     canvasView: typeof o.canvasView === 'string' ? o.canvasView : '',
     canvasViewScene: typeof o.canvasViewScene === 'string' ? o.canvasViewScene : '',

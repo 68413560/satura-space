@@ -1161,6 +1161,7 @@ class TunerService {
     const next: TunerSceneSettings = settings.effects ? { gizmos: settings.gizmos, effects: { ...settings.effects } } : { gizmos: settings.gizmos }
     if (settings.lighting !== undefined) next.lighting = settings.lighting
     if (settings.grid !== undefined) next.grid = settings.grid
+    if (settings.wireframe !== undefined) next.wireframe = settings.wireframe
     if (s.settings && JSON.stringify(s.settings) === JSON.stringify(next)) return
     s.settings = next
     if (s.active) s.client.notify('tuner/sceneSettings', { session: s.session, ...tunerSceneSettingsArgs(next) })

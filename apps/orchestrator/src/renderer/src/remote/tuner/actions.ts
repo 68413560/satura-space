@@ -50,6 +50,7 @@ const KEYS: KeySpec[] = [
 
 const TOOLBAR_GROUPS: [RegExp, string, string][] = [
   [/lighting/i, 'View', 'lightbulb'],
+  [/^wireframe/i, 'View', 'triangle'],
   [/grid/i, 'View', 'grid'],
   [/camera settings/i, 'View', 'video'],
   [/gizmos menu/i, 'Gizmos', 'list.bullet'],
@@ -91,6 +92,7 @@ function tipOf(el: HTMLElement): string {
 
 const NAMES: [RegExp, string][] = [
   [/scene lighting/i, 'Scene lighting'],
+  [/^wireframe/i, 'Wireframe'],
   [/visibility of the grid/i, 'Grid'],
   [/visibility of all gizmos/i, 'Gizmos'],
   [/^gizmos menu/i, 'Gizmo options…'],
