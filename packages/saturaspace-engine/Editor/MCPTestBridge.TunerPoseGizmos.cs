@@ -1507,8 +1507,6 @@ public static partial class MCPTestBridge
                 var r = it.tag;
                 var h = it.h;
                 it.global = it.layered ? GlobalRect(it) : default(Rect);
-                if (h.Influence != null) EditorGUIUtility.AddCursorRect(it.layered ? new Rect(r.x, r.y, it.global.x - r.x, r.height) : r, MouseCursor.ResizeHorizontal);
-                if (it.layered) EditorGUIUtility.AddCursorRect(it.global, MouseCursor.Link);
                 var c = it.c;
                 bool hot = hover == it, sel = hot || h.Id == selId;
                 Vector2 near = new Vector2(Mathf.Clamp(it.gui.x, r.x + r.height / 2f, r.xMax - r.height / 2f), Mathf.Clamp(it.gui.y, r.y, r.yMax));
