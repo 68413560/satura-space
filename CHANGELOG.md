@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.7.0 — 2026-12-14
+
+- **Wireframe in the Tuner** — a new Wireframe button in the Tuner's toolbar draws the triangles of every mesh over the scene view, like Unity's Shaded Wireframe, so you can see which models are high-poly and which are low-poly. On the phone it is in the Tuner's View actions.
+- **The phone Tuner stays in step with the desktop** — the Tuner's frame data reaches the phone as small changes. When one was lost or didn't apply, the phone could keep a stale camera and stale object poses until it reconnected: touches landed off target, the camera turned the wrong way, or the scene view stopped with "no first frame". The desktop now sends the whole frame data every second, the phone notices a missing change at once and asks for all of it, and object poses from frames the phone skipped are kept.
+- **Fixes** — a pose handle tag in the Tuner no longer logs an `AddCursorRect` error on every Tuner frame, which filled the Unity console and the project's log files during long pose sessions.
+
 ## 3.6.0 — 2026-12-14
 
 - **Complex Task** — a built-in plugin for big jobs where every step is checked and you watch the checks. The agent you talk to plans the work and runs it alone or with research, builder, tools and critic subagents in build and review rounds, and keeps the plan current. A live flowchart in its tab shows every step with progress, milestones and media, questions to you come as cards in the same tab, and the Complex Task Manager lists every task with its findings, the orchestrator log and an archive. Every 3D preview card turns with a drag. On the phone the manager, task details, step sheet, cards and archive are made for touch, and an agent's tab with its Complex Task, plan and reports shows as one group you switch between.
