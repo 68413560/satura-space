@@ -24,6 +24,7 @@ namespace SaturaSpace
             h.Copies(() => SaturaPoints.Layers(path), o => SaturaPoints.SetLayers(path, (List<SaturaIkPoint>)o));
             h.Reaches(() => rig() is ISaturaIkRig r ? r.Reached(path, key, joint) : new Vector3(float.NaN, 0f, 0f));
             h.Turns(() => rig() is ISaturaIkRig r ? r.Rotation(path, key, joint) : Quaternion.identity, q => Need().Rotate(path, key, joint, q));
+            h.Zeroes(() => SaturaPoints.Store(path, Need().Situation, Vector3.zero, Quaternion.identity));
             if (layered) h.Layers(() => !(rig() is ISaturaIkRig r) || SaturaPoints.IsGlobal(path, r.Situation), on => SaturaPoints.SetGlobal(path, Need().Situation, on));
             h.Weighted(() => rig() is ISaturaIkRig r ? SaturaPoints.Weight(path, r.Situation) : 1f, w => SaturaPoints.SetWeight(path, Need().Situation, w));
             return into.Add(h);

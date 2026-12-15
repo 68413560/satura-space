@@ -664,6 +664,23 @@ public static partial class MCPTestBridge
         return error;
     }
 
+    static string PoseZero(SaturaPoseBoard b, SaturaPoseHandle h, string gesture)
+    {
+        if (h == null || h.Zero == null) return "this handle has no zero";
+        var owners = PoseLive(h.Owners);
+        PoseBefore(owners, gesture, h.Label);
+        string error = null;
+        try { h.Zero(); }
+        catch (Exception e)
+        {
+            var inner = e is TargetInvocationException && e.InnerException != null ? e.InnerException : e;
+            error = h.Label + ": " + inner.Message;
+        }
+        PoseTouch(owners);
+        PoseReapply(b);
+        return error;
+    }
+
     static string PoseSetRotation(SaturaPoseBoard b, SaturaPoseHandle h, Quaternion rotation, string gesture)
     {
         if (h == null || h.SetRotation == null) return "this handle does not turn";

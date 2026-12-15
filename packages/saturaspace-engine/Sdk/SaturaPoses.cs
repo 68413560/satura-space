@@ -116,6 +116,7 @@ public sealed class SaturaPoseHandle
     public Action<Quaternion> SetRotation;
     public Func<bool> Global;
     public Action<bool> SetGlobal;
+    public Action Zero;
     public Func<Vector3> Reach;
     public Func<object> Take;
     public Action<object> PutBack;
@@ -200,6 +201,12 @@ public sealed class SaturaPoseHandle
     {
         Global = global;
         SetGlobal = setGlobal;
+        return this;
+    }
+
+    public SaturaPoseHandle Zeroes(Action zero)
+    {
+        Zero = zero;
         return this;
     }
 
