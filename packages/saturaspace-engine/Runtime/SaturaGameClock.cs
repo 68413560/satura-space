@@ -16,6 +16,7 @@ public static class SaturaGameClock
     }
 
     struct ClockLoop { }
+    struct FrameEndLoop { }
 
     static readonly Dictionary<string, Owner> owners = new Dictionary<string, Owner>();
     static bool locked;
@@ -26,6 +27,7 @@ public static class SaturaGameClock
     static double realAt;
     static double realDt;
     static int lastTickFrame = -1;
+    static int lastFrameEndFrame = -1;
 
     public static Mode Current { get; private set; }
     public static int Fps { get; private set; }
@@ -114,9 +116,6 @@ public static class SaturaGameClock
         lastTickFrame = Time.frameCount;
         Clock += Time.captureDeltaTime > 0f ? Time.captureDeltaTime : Time.unscaledDeltaTime;
         Frames++;
-        try { FrameEnd?.Invoke(); }
-        catch (Exception e) { Debug.LogWarning("[SaturaGameClock] frame callback failed: " + e.Message); }
-        if (!locked) return;
         double now = pace.Elapsed.TotalSeconds;
         double dt = now - realAt;
         if (Current == Mode.Exact)
@@ -133,6 +132,15 @@ public static class SaturaGameClock
             : (realDt > 0 ? Mathf.Clamp((float)realDt, 0.001f, 1f / Fps) : 1f / Fps);
         Step = step;
         if (Time.captureDeltaTime != step) Time.captureDeltaTime = step;
+    }
+
+    static void FrameEndTick()
+    {
+        if (!locked || !Application.isPlaying) return;
+        if (lastTickFrame != Time.frameCount || lastFrameEndFrame == Time.frameCount) return;
+        lastFrameEndFrame = Time.frameCount;
+        try { FrameEnd?.Invoke(); }
+        catch (Exception e) { Debug.LogWarning("[SaturaGameClock] frame callback failed: " + e.Message); }
     }
 
     static void HookReload()
@@ -158,14 +166,21 @@ public static class SaturaGameClock
             var sys = loop.subSystemList[i];
             if (sys.type != typeof(UnityEngine.PlayerLoop.PostLateUpdate)) continue;
             var children = new List<PlayerLoopSystem>(sys.subSystemList ?? new PlayerLoopSystem[0]);
-            children.RemoveAll(c => c.type == typeof(ClockLoop));
+            children.RemoveAll(c => c.type == typeof(ClockLoop) || c.type == typeof(FrameEndLoop));
             children.Insert(0, new PlayerLoopSystem { type = typeof(ClockLoop), updateDelegate = Tick });
+            children.Insert(FrameEndIndex(children), new PlayerLoopSystem { type = typeof(FrameEndLoop), updateDelegate = FrameEndTick });
             sys.subSystemList = children.ToArray();
             loop.subSystemList[i] = sys;
             PlayerLoop.SetPlayerLoop(loop);
             loopInstalled = true;
             return;
         }
+    }
+
+    static int FrameEndIndex(List<PlayerLoopSystem> children)
+    {
+        int skinned = children.FindIndex(c => c.type != null && c.type.Name == "UpdateAllSkinnedMeshes");
+        return skinned >= 0 ? skinned + 1 : 1;
     }
 
     static void UninstallLoop()
@@ -179,7 +194,7 @@ public static class SaturaGameClock
             var sys = loop.subSystemList[i];
             if (sys.subSystemList == null) continue;
             var children = new List<PlayerLoopSystem>(sys.subSystemList);
-            if (children.RemoveAll(c => c.type == typeof(ClockLoop)) == 0) continue;
+            if (children.RemoveAll(c => c.type == typeof(ClockLoop) || c.type == typeof(FrameEndLoop)) == 0) continue;
             sys.subSystemList = children.ToArray();
             loop.subSystemList[i] = sys;
         }
