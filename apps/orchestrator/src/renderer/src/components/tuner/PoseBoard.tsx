@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Crosshair, Eye, Pause, Play, Redo2, RotateCcw, Save, ScanEye, SkipForward, Square, Tags, Undo2 } from 'lucide-react'
 import type { TunerPoseBoard, TunerPoseBoardRequest, TunerPoseGroup, TunerPoseKey, TunerPoseNumber } from '@shared/tuner-poseboard'
+import { PoseSkeleton } from './PoseSkeleton'
 import { PhoneOpsBar, type PhoneOps, type StagingAck } from './phone-ops'
 
 type Send = (req: TunerPoseBoardRequest) => StagingAck
@@ -771,12 +772,19 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
             ))}
           </div>
         )}
-        {key && !p && groupRows.map(([row, gs]) => (
-          <div key={row} className="flex items-center gap-1" data-pose-group-row={row}>
-            <span className="w-[92px] shrink-0 truncate text-[11px] text-ink-3">{row}</span>
-            <div className="flex flex-wrap items-center gap-1">{gs.map((g) => groupChip(g))}</div>
+        {key && !p && (groupRows.length > 0 || posable.some((g) => g.bone)) && (
+          <div className="flex flex-wrap items-start gap-x-4 gap-y-2" data-pose-group-map>
+            <PoseSkeleton groups={posable} chosen={board.group} pick={(id) => send({ op: 'group', group: id })} />
+            <div className="flex shrink-0 flex-col gap-1">
+              {groupRows.map(([row, gs]) => (
+                <div key={row} className="flex items-center gap-1" data-pose-group-row={row}>
+                  <span className="w-[92px] shrink-0 truncate text-[11px] text-ink-3">{row}</span>
+                  <div className="flex flex-wrap items-center gap-1">{gs.map((g) => groupChip(g))}</div>
+                </div>
+              ))}
+            </div>
           </div>
-        ))}
+        )}
         {p && board.selected && (
           <div data-pose-selected-bar={board.selected} className="flex flex-col gap-2 rounded-lg bg-sky-400/15 p-2">
             <div className="flex items-center gap-2">

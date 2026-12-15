@@ -1184,7 +1184,7 @@ public static partial class MCPTestBridge
                 sb.Append("{\"id\":").Append(JStr(g.Id)).Append(",\"title\":").Append(JStr(g.Title)).Append(",\"about\":").Append(JStr(g.About));
                 sb.Append(",\"color\":").Append(JStr(PoseGroupColor(k, g))).Append(",\"action\":").Append(JStr(g.Action != null ? g.ActionLabel : ""));
                 sb.Append(",\"count\":").Append(g.Handles.Count.ToString(Inv));
-                sb.Append(",\"more\":").Append(g.InMore ? "true" : "false").Append(",\"eye\":").Append(g.Through ? "true" : "false").Append(",\"row\":").Append(JStr(g.Row));
+                sb.Append(",\"more\":").Append(g.InMore ? "true" : "false").Append(",\"eye\":").Append(g.Through ? "true" : "false").Append(",\"row\":").Append(JStr(g.Row)).Append(",\"bone\":").Append(JStr(g.Bone));
                 sb.Append(",\"spatial\":").Append(g.Handles.Count(h => !h.Box && !h.Slider).ToString(Inv)).Append(",\"sliders\":[");
                 bool firstSlider = true;
                 foreach (var h in g.Handles)
