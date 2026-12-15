@@ -324,6 +324,7 @@ public sealed class SaturaPoseGroup : SaturaPoseHandles
     public UnityEngine.Object[] ActionOwners = new UnityEngine.Object[0];
     public bool InMore;
     public bool Through;
+    public string Row = "";
     public readonly List<SaturaPoseHandle> Handles = new List<SaturaPoseHandle>();
     public SaturaPoseKey Key;
 
@@ -342,6 +343,12 @@ public sealed class SaturaPoseGroup : SaturaPoseHandles
     public SaturaPoseGroup More(bool more = true)
     {
         InMore = more;
+        return this;
+    }
+
+    public SaturaPoseGroup In(string row)
+    {
+        Row = row ?? "";
         return this;
     }
 

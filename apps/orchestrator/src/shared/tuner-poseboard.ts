@@ -21,6 +21,7 @@ export interface TunerPoseGroup {
   spatial: number
   more: boolean
   eye: boolean
+  row: string
   sliders: TunerPoseNumber[]
 }
 
@@ -221,7 +222,7 @@ export function parseTunerPoseBoard(v: unknown): TunerPoseBoard | null {
         times: arr(x.times).map(parseNumber),
         groups: arr(x.groups).map((g) => {
           const y = rec(g)
-          return { id: s(y.id), title: s(y.title), about: s(y.about), color: s(y.color), action: s(y.action), count: n(y.count), spatial: n(y.spatial), more: y.more === true, eye: y.eye === true, sliders: arr(y.sliders).map(parseNumber) }
+          return { id: s(y.id), title: s(y.title), about: s(y.about), color: s(y.color), action: s(y.action), count: n(y.count), spatial: n(y.spatial), more: y.more === true, eye: y.eye === true, row: s(y.row), sliders: arr(y.sliders).map(parseNumber) }
         })
       }
     })

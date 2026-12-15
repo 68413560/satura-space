@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Crosshair, Eye, Pause, Play, Redo2, RotateCcw, Save, ScanEye, SkipForward, Square, Tags, Undo2 } from 'lucide-react'
-import type { TunerPoseBoard, TunerPoseBoardRequest, TunerPoseKey, TunerPoseNumber } from '@shared/tuner-poseboard'
+import type { TunerPoseBoard, TunerPoseBoardRequest, TunerPoseGroup, TunerPoseKey, TunerPoseNumber } from '@shared/tuner-poseboard'
 import { PhoneOpsBar, type PhoneOps, type StagingAck } from './phone-ops'
 
 type Send = (req: TunerPoseBoardRequest) => StagingAck
@@ -439,6 +439,34 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
   const posable = key?.groups.filter((g) => g.spatial > 0 || g.action) ?? []
   const moreGroups = posable.filter((g) => g.more)
   const moreOpen = moreShown || !!group?.more
+  const shownGroups = [...posable.filter((g) => !g.more), ...(moreOpen ? posable.filter((g) => g.more) : [])]
+  const groupRows = shownGroups.reduce<[string, TunerPoseGroup[]][]>((rows, g) => {
+    if (!g.row) return rows
+    const at = rows.find((r) => r[0] === g.row)
+    if (at) at[1].push(g)
+    else rows.push([g.row, [g]])
+    return rows
+  }, [])
+  const groupChip = (g: TunerPoseGroup) => {
+    const on = g.id === board.group
+    return (
+      <button
+        key={g.id}
+        type="button"
+        data-pose-group-chip={g.id}
+        data-pose-group-more={g.more ? 'yes' : undefined}
+        aria-pressed={on}
+        data-ti-tip={`Handle group · ${g.title}${g.about ? `. ${g.about}` : ''}${g.eye ? ' The scene view looks through the game camera while it is chosen, and the effect plays again and again.' : ' Its handles show on the subject in the scene view, one group at a time.'}`}
+        onClick={() => send({ op: 'group', group: g.id })}
+        className={`${ch} ${on ? 'font-medium' : g.more ? 'text-ink-2 hover:bg-white/[0.1] hover:text-ink' : idle}`}
+        style={on ? filled(g.color) : undefined}
+      >
+        {!on && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: hex(g.color) }} />}
+        {g.eye && <Eye className="h-3 w-3" />}
+        {g.title}
+      </button>
+    )
+  }
   const playable = !!board.scenario
   const running = board.running
   const title = (id: string): string => board.keys.find((k) => k.id === id)?.title ?? id
@@ -707,26 +735,7 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
               </span>
             )}
             {p && key.groups.length === 0 && <span className="text-ink-3">This pose comes out by itself: only its timing is tuned.</span>}
-            {(p ? key.groups.filter((g) => g.spatial > 0 || g.action) : [...posable.filter((g) => !g.more), ...(moreOpen ? posable.filter((g) => g.more) : [])]).map((g) => {
-              const on = g.id === board.group
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  data-pose-group-chip={g.id}
-                  data-pose-group-more={g.more ? 'yes' : undefined}
-                  aria-pressed={on}
-                  data-ti-tip={`Handle group · ${g.title}${g.about ? `. ${g.about}` : ''}${g.eye ? ' The scene view looks through the game camera while it is chosen, and the effect plays again and again.' : ' Its handles show on the subject in the scene view, one group at a time.'}`}
-                  onClick={() => send({ op: 'group', group: g.id })}
-                  className={`${ch} ${on ? 'font-medium' : g.more ? 'text-ink-2 hover:bg-white/[0.1] hover:text-ink' : idle}`}
-                  style={on ? filled(g.color) : undefined}
-                >
-                  {!on && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: hex(g.color) }} />}
-                  {g.eye && <Eye className="h-3 w-3" />}
-                  {g.title}
-                </button>
-              )
-            })}
+            {(p ? key.groups.filter((g) => g.spatial > 0 || g.action) : shownGroups.filter((g) => !g.row)).map((g) => groupChip(g))}
             {!p && board.selected && (
               <button
                 type="button"
@@ -762,6 +771,12 @@ export function PoseBoard({ board, send, onFrame, phone = null }: { board: Tuner
             ))}
           </div>
         )}
+        {key && !p && groupRows.map(([row, gs]) => (
+          <div key={row} className="flex items-center gap-1" data-pose-group-row={row}>
+            <span className="w-[92px] shrink-0 truncate text-[11px] text-ink-3">{row}</span>
+            <div className="flex flex-wrap items-center gap-1">{gs.map((g) => groupChip(g))}</div>
+          </div>
+        ))}
         {p && board.selected && (
           <div data-pose-selected-bar={board.selected} className="flex flex-col gap-2 rounded-lg bg-sky-400/15 p-2">
             <div className="flex items-center gap-2">
