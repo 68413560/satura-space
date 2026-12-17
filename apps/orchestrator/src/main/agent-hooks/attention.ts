@@ -1,5 +1,5 @@
 import { BrowserWindow, Notification, app, ipcMain, webContents } from 'electron'
-import type { AgentHookEvent, AgentHookKind, AgentPaneReport } from '@shared/api'
+import type { AgentActivity, AgentHookEvent, AgentHookKind, AgentPaneReport } from '@shared/api'
 import { getAgentEntry } from '@shared/agent-catalog'
 import { DEFAULT_SETTINGS } from '@shared/types'
 import { censusTrack } from '@shared/census'
@@ -144,6 +144,11 @@ export function agentPaneState(ptyId: string): { state: AgentState; since: numbe
   return machine.state(ptyId)
 }
 
+export function agentActivityOf(id: string): AgentActivity | null {
+  const snap = machine.snapshot().find((p) => p.pane === id)
+  return activityOf(id, snap ? { state: snap.state, since: snap.since, title: snap.title } : null)
+}
+
 export function agentAttentionSnapshot(): unknown {
   return {
     panes: machine.snapshot().map((p) => ({ ...p, since: new Date(p.since).toISOString(), info: paneInfo(p.pane), focused: windowFocused(p.pane) })),
@@ -181,11 +186,7 @@ export function registerAgentAttention(): void {
     forgetAgentEdits(id)
     forgetActivity(id)
   })
-  ipcMain.handle('pty:agentActivity', (_e, id: unknown) => {
-    if (typeof id !== 'string') return null
-    const snap = machine.snapshot().find((p) => p.pane === id)
-    return activityOf(id, snap ? { state: snap.state, since: snap.since, title: snap.title } : null)
-  })
+  ipcMain.handle('pty:agentActivity', (_e, id: unknown) => (typeof id === 'string' ? agentActivityOf(id) : null))
   ipcMain.handle('pty:agentStates', (): AgentHookEvent[] =>
     machine
       .snapshot()

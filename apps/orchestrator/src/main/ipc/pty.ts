@@ -204,6 +204,10 @@ export function ptyOwnerWebContentsId(id: string): number | undefined {
   return owners.get(id)
 }
 
+export function ownedPtyIds(): string[] {
+  return [...owners.keys()]
+}
+
 function isInteractive(id: string): boolean {
   return Date.now() - (lastInputAt.get(id) ?? 0) < INTERACTIVE_OUTPUT_WINDOW_MS
 }
