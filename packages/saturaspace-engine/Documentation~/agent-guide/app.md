@@ -74,16 +74,16 @@ await sleep(500)
 `app.handle('agent.read', { id, messages: 3 })` reads any agent in short: its state (working, waiting, done, idle) and for how long, what it waits for, its current step and todos, the last prompt and its last messages. `app.handle('agent.wait', { id, seconds: 600 })` returns when its turn ends or it needs input. From a terminal outside the app, the CLI does the whole loop on agents in any window:
 
 ```bash
-satura --app open ~/projects/game --agent claude --model opus --effort high --prompt-file task.md --no-focus
-satura --app agents                               # id, state, step, todos of every agent
-satura --app read 3f2a91c0 --messages 3          # add --screen 20 for its terminal screen
-satura --app send 3f2a91c0 "Also check the clone" --wait 900
-satura --app send 3f2a91c0 --key 1               # pick option 1 of a permission or question prompt
-satura --app wait 3f2a91c0 --wait 600            # exit 3 when it is still working at the deadline
-satura --app close 3f2a91c0
+satura open ~/projects/game --agent claude --model opus --effort high --prompt-file task.md --no-focus
+satura agents                               # id, state, step, todos of every agent
+satura read 3f2a91c0 --messages 3          # add --screen 20 for its terminal screen
+satura send 3f2a91c0 "Also check the clone" --wait 900
+satura send 3f2a91c0 --key 1               # pick option 1 of a permission or question prompt
+satura wait 3f2a91c0 --wait 600            # exit 3 when it is still working at the deadline
+satura close 3f2a91c0
 ```
 
-`satura` is `node <Satura Space repo>/apps/orchestrator/scripts/satura.mjs` in a dev checkout and `cli/satura` in the app's resources. These agent commands never wait for another CLI call to finish.
+`satura` is the short command `satura install` puts on PATH (`cli/satura` in the app's resources, or `node apps/orchestrator/scripts/satura.mjs install` in a dev checkout); it drives the running app and the project around the current folder, and `satura exec '<js>'` runs any satura_exec script with page, app, unity, handles and video. These agent commands never wait for another CLI call to finish.
 
 A target is a locator, a Tuner target or `{ x, y }`. In a Tuner, point, say and ask frame the subject with the scene camera unless `{ camera: false }`.
 

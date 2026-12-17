@@ -28,6 +28,9 @@ const USAGE = `Drive Satura Space from the terminal: the installed app (satura, 
   wait <id> [--wait <s>]      wait until the agent stops working or needs you (default 600 s), then read it; exit 3 on timeout
   close <id>                  close the agent's tab and its process
 
+  install [--dir <d>] [--force]
+                              put a short satura command on PATH (~/.local/bin, or WindowsApps on Windows) that runs this CLI with --app
+
   handles [filter]            list the app handles, optionally filtered by name or description
   handle <name> ['<json>']    call one handle with params, print status, value and the logs it caused
   result <run> [--wait <s>]   read a long handle's run
@@ -35,15 +38,16 @@ const USAGE = `Drive Satura Space from the terminal: the installed app (satura, 
   exec '<js>' | exec -        run a satura_exec script (from the argument or stdin); --drift shows Drift.
                               unity.*, handles.* and video.* run through packages/mcp/.venv, like an agent's MCP
 
+After satura install, satura <command> is this CLI with --app: the running app, the project around the current folder.
 Agent ids are the first 8 characters of the terminal id that agents, status and open print.
 
 Examples:
-  satura --app open ~/projects/game --agent claude --model opus --effort high --prompt-file task.md --no-focus
-  satura --app agents
-  satura --app read 3f2a91c0 --messages 3
-  satura --app send 3f2a91c0 "Also check the clone" --wait 900
-  satura --app send 3f2a91c0 --key 1          answer a permission prompt with its first option
-  satura --app close 3f2a91c0
+  satura open ~/projects/game --agent claude --model opus --effort high --prompt-file task.md --no-focus
+  satura agents
+  satura read 3f2a91c0 --messages 3
+  satura send 3f2a91c0 "Also check the clone" --wait 900
+  satura send 3f2a91c0 --key 1          answer a permission prompt with its first option
+  satura close 3f2a91c0
 
 With --app the project defaults to the Unity project around the current folder; for a dev instance, to ${TEST_PROJECT}. One caller drives the instance at a time: while a call runs, others get busy: <name>, where name is --as or $SATURA_AS. Screenshots from exec are saved as files and their paths printed.`
 
@@ -68,7 +72,11 @@ function parseArgs(argv) {
     else if (a === '--window') opts.window = argv[++i]
     else if (a === '--check') (opts.check ??= []).push(argv[++i])
     else if (a === '--uncheck') (opts.uncheck ??= []).push(argv[++i])
-    else if (a === '--instance') opts.instance = argv[++i]
+    else if (a === '--instance') {
+      opts.instance = argv[++i]
+      opts.app = false
+    } else if (a === '--dir') opts.dir = argv[++i]
+    else if (a === '--force') opts.force = true
     else if (a === '--endpoint') opts.endpoint = argv[++i]
     else if (a === '--project') opts.project = argv[++i]
     else if (a === '--as') opts.as = argv[++i]
@@ -274,6 +282,7 @@ async function main() {
     return 0
   }
   if (!opts.project) opts.project = opts.app ? projectAround(process.cwd()) : TEST_PROJECT
+  if (command === 'install') return installCommand(opts)
   if (command === 'open') return openCommand(opts, args[0])
   if (AGENT_COMMANDS.includes(command)) return agentCommand(opts, command, args)
   const waitArg = opts.wait === undefined ? 'undefined' : String(opts.wait)
@@ -438,6 +447,25 @@ async function agentCommand(opts, command, args) {
   const sent = await handleValue(opts, ep, 'agent.send', { id, text, keys: opts.keys ?? [] }, 120)
   console.log(`sent to ${sent.id}`)
   return opts.wait === undefined ? 0 : waitAgent(opts, ep, sent.id, sent.at)
+}
+
+const SHIM_MARK = 'satura-space cli shim'
+
+function installCommand(opts) {
+  const win = process.platform === 'win32'
+  const dir = opts.dir ? resolve(opts.dir) : win ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Microsoft', 'WindowsApps') : join(homedir(), '.local', 'bin')
+  const target = join(dir, win ? 'satura.cmd' : 'satura')
+  const packaged = bundledResources()
+  const script = fileURLToPath(import.meta.url)
+  const body = win
+    ? `@echo off\r\nrem ${SHIM_MARK}\r\n${packaged ? `call "${join(HERE, 'satura.cmd')}" %*` : `node "${script}" --app %*`}\r\n`
+    : `#!/bin/sh\n# ${SHIM_MARK}\n${packaged ? `exec "${join(HERE, 'satura')}" "$@"` : `exec node "${script}" --app "$@"`}\n`
+  if (existsSync(target) && !readFileSync(target, 'utf8').includes(SHIM_MARK) && !opts.force) throw new Error(`${target} exists and is not a Satura Space shim; pass --force to replace it.`)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(target, body, { mode: 0o755 })
+  const onPath = (process.env.PATH || '').split(win ? ';' : ':').some((p) => resolve(p.replace(/^~(?=$|\/)/, homedir())) === dir)
+  console.log(`${target} -> ${packaged ? join(HERE, win ? 'satura.cmd' : 'satura') : script}${onPath ? '' : `\n${dir} is not on PATH: add it to your shell profile.`}`)
+  return 0
 }
 
 function waitOpened(opts, ep, ptyId, started) {
