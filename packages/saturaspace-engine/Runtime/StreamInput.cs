@@ -801,25 +801,84 @@ public class StreamInput : IDisposable
         return key != Key.None;
     }
 
-    InputSettings ownSettings;
-    InputSettings gameSettings;
+    const string OwnSettingsName = "SaturaStreamInputSettings";
+    static InputSettings sharedOwn;
+    static InputSettings gameAsset;
+    static string gameJson;
+    static int holders;
+    bool holding;
     readonly List<InputDevice> heldNative = new List<InputDevice>();
+
+    static InputSettings Fresh(string json)
+    {
+        var s = ScriptableObject.CreateInstance<InputSettings>();
+        s.hideFlags = HideFlags.HideAndDontSave;
+        if (!string.IsNullOrEmpty(json)) JsonUtility.FromJsonOverwrite(json, s);
+        return s;
+    }
+
+    static InputSettings GameSettings()
+    {
+        if (gameAsset != null) return gameAsset;
+        if (gameJson != null) return Fresh(gameJson);
+        if (EditorBuildSettings.TryGetConfigObject("com.unity.input.settings", out InputSettings s) && s != null) return s;
+        return Fresh(null);
+    }
+
+    static void InstallOwn()
+    {
+        var current = InputSystem.settings;
+        if (sharedOwn != null && current == sharedOwn) return;
+        if (current != null && current.name != OwnSettingsName)
+        {
+            gameAsset = EditorUtility.IsPersistent(current) ? current : null;
+            gameJson = JsonUtility.ToJson(current);
+        }
+        var own = Fresh(gameJson ?? JsonUtility.ToJson(GameSettings()));
+        own.name = OwnSettingsName;
+        own.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        own.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        var stale = sharedOwn;
+        InputSystem.settings = own;
+        if (stale != null) UnityEngine.Object.DestroyImmediate(stale);
+        sharedOwn = own;
+    }
+
+    static void ReleaseOwn()
+    {
+        if (sharedOwn == null) return;
+        var current = InputSystem.settings;
+        if (current == null || current == sharedOwn) InputSystem.settings = GameSettings();
+        if (sharedOwn != null && InputSystem.settings != sharedOwn) UnityEngine.Object.DestroyImmediate(sharedOwn);
+        sharedOwn = null;
+        gameAsset = null;
+        gameJson = null;
+    }
+
+    static void Enable(InputDevice d)
+    {
+        if (d != null && d.added && !d.enabled) InputSystem.EnableDevice(d);
+    }
+
+    public void KeepDriving()
+    {
+        if (suspended || !holding) return;
+        if (sharedOwn == null || InputSystem.settings != sharedOwn) InstallOwn();
+        Enable(kb);
+        Enable(mouse);
+        Enable(pad);
+    }
 
     void TakeOver()
     {
-        if (ownSettings == null)
+        if (!holding)
         {
-            var current = InputSystem.settings;
-            if (current != null)
-            {
-                gameSettings = current;
-                ownSettings = UnityEngine.Object.Instantiate(current);
-                ownSettings.hideFlags = HideFlags.HideAndDontSave;
-                ownSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-                ownSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-                InputSystem.settings = ownSettings;
-            }
+            holding = true;
+            holders++;
         }
+        InstallOwn();
+        Enable(kb);
+        Enable(mouse);
         var devices = new List<InputDevice>(InputSystem.devices);
         for (int i = 0; i < devices.Count; i++)
         {
@@ -832,12 +891,14 @@ public class StreamInput : IDisposable
 
     void HandBack()
     {
-        if (ownSettings != null)
+        if (holding)
         {
-            if (InputSystem.settings == ownSettings && gameSettings != null) InputSystem.settings = gameSettings;
-            UnityEngine.Object.DestroyImmediate(ownSettings);
-            ownSettings = null;
-            gameSettings = null;
+            holding = false;
+            if (--holders <= 0)
+            {
+                holders = 0;
+                ReleaseOwn();
+            }
         }
         for (int i = 0; i < heldNative.Count; i++)
         {
