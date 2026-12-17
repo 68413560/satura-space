@@ -1,4 +1,4 @@
-import { BrowserWindow, type NativeImage, type WebContents } from 'electron'
+import { BrowserWindow, nativeImage, type NativeImage, type WebContents } from 'electron'
 import injectedSource from './page/injected.ts?iife'
 import { DebuggerSession, type CRSession } from './playwright/server/cdp'
 import { ElementHandle } from './playwright/server/dom'
@@ -1517,6 +1517,8 @@ export class WindowDriver implements PauseClock {
   }
 
   async screenshot(selector: string | null, options: Options): Promise<Shot> {
+    const pixels = selector ? await this._canvasPixels(selector, options) : null
+    if (pixels) return this._encodeShot(pixels, pixels.getSize().width, options)
     if (this._workspace && !(await this._viewInfo())?.active) await this._holdUntilActive('a screenshot', 'screenshots only work in front')
     let rect: types.Rect | undefined
     if (selector) {
@@ -1535,7 +1537,19 @@ export class WindowDriver implements PauseClock {
     if (options.drift === true) await this._driftSettled()
     const image = options.drift === true ? await capture() : await this._withDriftHidden(capture)
     const size = image.getSize()
-    const dipWidth = rect ? rect.width : (BrowserWindow.fromWebContents(this.wc)?.getContentSize()[0] ?? size.width)
+    return this._encodeShot(image, rect ? rect.width : (BrowserWindow.fromWebContents(this.wc)?.getContentSize()[0] ?? size.width), options)
+  }
+
+  private async _canvasPixels(selector: string, options: Options): Promise<NativeImage | null> {
+    const source = 'el => el instanceof HTMLCanvasElement && el.width > 0 && el.height > 0 ? el.toDataURL("image/png") : null'
+    const url = await this._frameAction('evaluateOn', selector, { timeout: options.timeout, source, isFunction: true }).catch(() => null)
+    if (typeof url !== 'string' || !url.startsWith('data:image/png')) return null
+    const image = nativeImage.createFromDataURL(url)
+    return image.isEmpty() ? null : image
+  }
+
+  private _encodeShot(image: NativeImage, dipWidth: number, options: Options): Shot {
+    const size = image.getSize()
     const width = Math.min(MAX_SHOT_WIDTH, Math.max(1, Math.round(dipWidth)))
     const resized = width < size.width ? image.resize({ width, quality: 'good' }) : image
     const out = resized.getSize()
