@@ -1,10 +1,12 @@
-import type { ExecSnapshot } from '@shared/agent-exec'
+import { pasteSequence, submitDelayMs, SUBMIT_KEY, type ExecSnapshot } from '@shared/agent-exec'
 import type { AgentActivity } from '@shared/api'
 import { agentExecService, rendererCall } from '../agent-exec'
 import { defineHandle, sleep, type HandleCtx } from './registry'
 import { agentActivityOf, agentAttentionSnapshot, agentNotifications, focusAgentPane } from '../agent-hooks/attention'
 import { claudeTranscriptTail } from '../claude-sessions/transcripts'
-import { ownedPtyIds, ptyOwnerWebContentsId, writePtyInput } from '../ipc/pty'
+import { getLocalPtyProvider, ownedPtyIds, ptyOwnerWebContentsId, writePtyInput } from '../ipc/pty'
+import { getLiveWindowSession } from '../session-registry'
+import { getManagedWindow, listWindows } from '../window/window-manager'
 import { KEYS } from './terminal'
 
 const SHELL_SETTLE_MS = 1500
@@ -121,17 +123,48 @@ interface FoundAgent {
   term: ExecSnapshot['terminals'][number] | null
 }
 
+async function allAgents(): Promise<FoundAgent[]> {
+  const out: FoundAgent[] = []
+  const seen = new Set<string>()
+  for (const w of listWindows()) {
+    const wcId = getManagedWindow(w.id)?.webContents.id
+    if (wcId === undefined) continue
+    for (const ws of getLiveWindowSession(w.id)?.workspace?.workspaces ?? []) {
+      const folder = ws.worktreePath || ws.folderPath || ''
+      if (!folder) continue
+      const snap = (await rendererCall(wcId, { kind: 'snapshot', payload: { projectRoot: folder } }, 3000).catch(() => null)) as ExecSnapshot | null
+      for (const term of snap?.terminals ?? []) {
+        if (seen.has(term.ptyId)) continue
+        seen.add(term.ptyId)
+        out.push({ ptyId: term.ptyId, wcId, workspace: snap?.workspace ?? '', term })
+      }
+    }
+  }
+  for (const ptyId of ownedPtyIds()) {
+    const wcId = ptyOwnerWebContentsId(ptyId)
+    if (seen.has(ptyId) || wcId === undefined) continue
+    const snap = (await rendererCall(wcId, { kind: 'snapshot', payload: { ptyId } }, 3000).catch(() => null)) as ExecSnapshot | null
+    for (const term of snap?.terminals ?? []) {
+      if (seen.has(term.ptyId)) continue
+      seen.add(term.ptyId)
+      out.push({ ptyId: term.ptyId, wcId, workspace: snap?.workspace ?? '', term })
+    }
+  }
+  return out
+}
+
 async function findAgent(ref: string): Promise<FoundAgent> {
   const want = ref.trim()
   if (!want) throw new Error('Pass id: an agent id from satura agents (the first 8 characters are enough).')
-  const hits = ownedPtyIds().filter((id) => id === want || id.startsWith(want))
+  const hits = (await allAgents()).filter((a) => a.ptyId === want || a.ptyId.startsWith(want))
   if (!hits.length) throw new Error(`No terminal ${want} is open in Satura Space. satura agents lists them.`)
-  if (hits.length > 1) throw new Error(`${want} matches ${hits.length} terminals: ${hits.map((h) => h.slice(0, 8)).join(', ')}. Pass more characters.`)
-  const ptyId = hits[0]
-  const wcId = ptyOwnerWebContentsId(ptyId)
-  if (wcId === undefined) throw new Error(`Terminal ${want} has no window.`)
-  const snap = (await rendererCall(wcId, { kind: 'snapshot', payload: { ptyId } }).catch(() => null)) as ExecSnapshot | null
-  return { ptyId, wcId, workspace: snap?.workspace ?? '', term: snap?.terminals.find((t) => t.ptyId === ptyId) ?? null }
+  if (hits.length > 1) throw new Error(`${want} matches ${hits.length} terminals: ${hits.map((h) => h.ptyId.slice(0, 8)).join(', ')}. Pass more characters.`)
+  return hits[0]
+}
+
+async function stillOpen(a: FoundAgent): Promise<boolean> {
+  const snap = (await rendererCall(a.wcId, { kind: 'snapshot', payload: { ptyId: a.ptyId } }, 3000).catch(() => null)) as ExecSnapshot | null
+  return !!snap?.terminals.some((t) => t.ptyId === a.ptyId)
 }
 
 function ago(ms: number): string {
@@ -182,6 +215,15 @@ async function readAgent(a: FoundAgent, messages: number, screen: number): Promi
   return out
 }
 
+async function typeInto(ptyId: string, text: string, signal: AbortSignal): Promise<'sent' | 'shell'> {
+  const provider = getLocalPtyProvider()
+  if (!provider || !(await provider.hasChildProcesses(ptyId).catch(() => false))) return 'shell'
+  writePtyInput(ptyId, pasteSequence(text))
+  await sleep(submitDelayMs(text), signal)
+  writePtyInput(ptyId, SUBMIT_KEY)
+  return 'sent'
+}
+
 function clip(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s
 }
@@ -194,21 +236,9 @@ defineHandle({
     'Lists every agent terminal open in Satura Space, in all windows and projects: id (first 8 characters of its ptyId), agent, label, project, folder, state (working, waiting for you, done, idle) and for how long, what it waits for, its current step (the tool running now) and todo progress. Returns { agents }.',
   params: {},
   async run() {
-    const seen: ExecSnapshot[] = []
-    const rows: Record<string, unknown>[] = []
-    for (const ptyId of ownedPtyIds()) {
-      const wcId = ptyOwnerWebContentsId(ptyId)
-      if (wcId === undefined) continue
-      let snap = seen.find((s) => s.terminals.some((t) => t.ptyId === ptyId)) ?? null
-      if (!snap) {
-        snap = (await rendererCall(wcId, { kind: 'snapshot', payload: { ptyId } }).catch(() => null)) as ExecSnapshot | null
-        if (snap) seen.push(snap)
-      }
-      const term = snap?.terminals.find((t) => t.ptyId === ptyId) ?? null
-      if (!term?.agentId) continue
-      const found = { ptyId, wcId, workspace: snap?.workspace ?? '', term }
-      rows.push({ ...brief(found, agentActivityOf(ptyId)), parent: term.parentPtyId ? term.parentPtyId.slice(0, 8) : null })
-    }
+    const rows = (await allAgents())
+      .filter((a) => a.term?.agentId)
+      .map((a) => ({ ...brief(a, agentActivityOf(a.ptyId)), parent: a.term?.parentPtyId ? a.term.parentPtyId.slice(0, 8) : null }))
     return { agents: rows }
   }
 })
@@ -238,7 +268,7 @@ defineHandle({
     const at = Date.now()
     const text = String(p.text ?? '')
     if (text.trim()) {
-      const r = await agentExecService().tell(a.ptyId, text)
+      const r = ptyOwnerWebContentsId(a.ptyId) !== undefined ? await agentExecService().tell(a.ptyId, text) : await typeInto(a.ptyId, text, ctx.signal)
       if (r === 'gone') throw new Error(`Terminal ${a.ptyId.slice(0, 8)} closed.`)
       if (r === 'shell') throw new Error(`No agent is running in terminal ${a.ptyId.slice(0, 8)}, only its shell, so nothing was typed.`)
     }
@@ -264,8 +294,8 @@ defineHandle({
     const after = Number(p.after) || 0
     const deadline = Date.now() + Math.max(1, Number(p.seconds) || 600) * 1000
     let started = after === 0
-    for (;;) {
-      if (ptyOwnerWebContentsId(a.ptyId) === undefined) return { id: a.ptyId.slice(0, 8), closed: true }
+    for (let n = 0; ; n++) {
+      if (n % 5 === 0 && !(await stillOpen(a))) return { id: a.ptyId.slice(0, 8), closed: true }
       const act = agentActivityOf(a.ptyId)
       const state = stateOf(a, act)
       if (state === 'working' || (act?.turnAt ?? 0) >= after) started = true
