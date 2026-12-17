@@ -456,11 +456,11 @@ export class Reconciler {
     const clones = instances.filter((i) => i.role === 'clone').sort((a, b) => a.playerIndex - b.playerIndex)
     const wantClones = Math.max(0, desired.playerCount - 1)
     const primaryReady = !!primary && !NOT_READY.has(primary.lifecycle)
-    const playActive = instances.some(
-      (i) => playingNow(i) || i.lifecycle === 'exiting-play' || this.inflight.has(`${i.id}|play`)
+    const settling = instances.some(
+      (i) => i.lifecycle === 'entering-play' || i.lifecycle === 'exiting-play' || this.inflight.has(`${i.id}|play`)
     )
 
-    if (clones.length < wantClones && primaryReady && !playActive) {
+    if (clones.length < wantClones && primaryReady && !settling) {
       this.runProcess(projectPath, () => this.deps.process.addClone(projectPath))
       return
     }

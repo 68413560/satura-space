@@ -421,13 +421,13 @@ defineHandle({
   name: 'unity.players',
   side: 'main',
   description:
-    'Sets how many players run, 1 being the primary alone, like the add and remove player buttons. Edit Mode only. Each added player is a clone editor that boots in the background; unity.players() in satura_exec shows when it is up. Returns the requested count.',
+    'Sets how many players run, 1 being the primary alone, like the add and remove player buttons. Players can be added in Play Mode: a clone that boots while Play runs enters Play by itself, a late joiner. Removing players needs Edit Mode. Each added player is a clone editor that boots in the background; unity.players() in satura_exec shows when it is up. Returns the requested count.',
   params: { count: 1 },
   async run(p, ctx) {
     const pr = needPrimary(ctx)
     const count = Math.round(Number(p.count))
     if (!Number.isFinite(count) || count < 1 || count > MAX_PLAYERS) throw new Error(`count must be 1 to ${MAX_PLAYERS}`)
-    if (worldStore.playModeActive(pr.project)) throw new Error('Players change only in Edit Mode: stop Play Mode first.')
+    if (worldStore.playModeActive(pr.project) && count < worldStore.getWorld(pr.project).desired.playerCount) throw new Error('Players are removed only in Edit Mode: stop Play Mode first.')
     worldStore.setDesired(pr.project, { playerCount: count })
     return { count }
   }

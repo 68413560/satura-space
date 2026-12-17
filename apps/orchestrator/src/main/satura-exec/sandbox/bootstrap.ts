@@ -941,7 +941,8 @@ async function changePlayers(add: boolean, options: unknown, folder = ''): Promi
       const live = await liveInstances(root)
       const rows = (await playerRows(folder)).length
       const changed = add ? live.length > before && rows > rowsBefore : live.length < before && rows < rowsBefore
-      if (changed && live.every((i) => i.lifecycle === 'editmode')) break
+      const settled = live.some((i) => i.lifecycle === 'playing') ? 'playing' : 'editmode'
+      if (changed && live.every((i) => i.lifecycle === settled)) break
       if (Date.now() > until) throw new Error(`The player count didn't change within ${limit / 1000}s. Check unity.status() and unity.logs().`)
       await sleep(1000)
     }

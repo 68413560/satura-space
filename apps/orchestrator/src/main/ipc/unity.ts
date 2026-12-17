@@ -257,11 +257,6 @@ export function registerUnityHandlers(): void {
     }
     const hub = await hubState()
     if (hub !== 'ready') return { ok: false, error: hubBlockMessage(hub) }
-    if (worldStore.playModeActive(projectPath))
-      return {
-        ok: false,
-        error: 'Players can only be added in Edit Mode — stop Play Mode first, then add the player.'
-      }
     if (unityProvider.getUnityMode(projectPath) === 'headless-nographics')
       return {
         ok: false,

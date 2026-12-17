@@ -34,7 +34,21 @@ await handles.call('Jump', { player: 'all', at: 2 })        // start 2 s from no
 await handles.call('Jump', { player: 2 })
 ```
 
-`player: 'all'` starts every player at the same wall-clock moment. Don't call them one after another. Player numbers match the panels; `SaturaHandles.PlayerIndex` is the number minus one.
+`player: 'all'` starts every player at the same wall-clock moment, the primary included; `'clones'` is every player but the primary. Don't call them one after another. Player numbers match the panels; `SaturaHandles.PlayerIndex` is the number minus one.
+
+## On every Play
+
+`.sspace/on-play.json` in the project lists handles each player starts as soon as it enters Play, a late joiner too, so a setup such as a dedicated server survives every restart:
+
+```json
+[
+  { "handle": "PlatformHandles/Serve", "args": [8830, 47800, true] },
+  { "handle": "PlatformHandles/Settings", "args": [0, "<key>"], "player": 1 },
+  { "handle": "ShellHandles/Home", "player": "clones" }
+]
+```
+
+`player` is a number, `'all'` or `'clones'`; without it the primary runs it. Each start is logged as `[OnPlay] <handle>: <result>` in that player's console. `.sspace` stays out of git, so keys can go there.
 
 ## Writing one
 
