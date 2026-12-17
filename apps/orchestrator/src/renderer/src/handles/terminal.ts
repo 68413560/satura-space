@@ -22,6 +22,27 @@ defineHandle({
 })
 
 defineHandle({
+  name: 'terminal.text',
+  side: 'renderer',
+  released: true,
+  description:
+    "Reads the last lines of a terminal's screen as plain text, trailing blank lines dropped. ptyId is the full terminal id; lines is how many to keep. Returns { ptyId, lines } or null when the window has no view of that terminal.",
+  params: { ptyId: '', lines: 20 },
+  run(p) {
+    const term = getTerminalInstance(String(p.ptyId ?? ''))
+    if (!term) return null
+    const b = term.buffer.active
+    const want = Math.max(1, Number(p.lines) || 20)
+    const rows: string[] = []
+    for (let y = b.length - 1; y >= 0 && rows.length < want; y--) {
+      const text = b.getLine(y)?.translateToString(true) ?? ''
+      if (rows.length || text.trim()) rows.unshift(text)
+    }
+    return { ptyId: p.ptyId, lines: rows }
+  }
+})
+
+defineHandle({
   name: 'terminal.reports',
   side: 'renderer',
   description:

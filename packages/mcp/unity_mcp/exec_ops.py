@@ -397,7 +397,7 @@ async def op_handle_call(args: dict, root: str) -> dict:
         raise OpError(f"No live player matches player '{player}'.")
     playing = all(p.get("isPlaying") for p in players)
     fresh = playing and time.monotonic() - PLAYED_AT.get(root, -1e9) < FRESH_PLAY_SECONDS
-    delay = num(args, "at", (2.5 if fresh else 1.0) + 0.1 * len(players) if playing else 1.5 + 0.1 * len(players))
+    delay = num(args, "at", ((2.5 if fresh else 1.0) + 0.1 * len(players) if playing else 1.5 + 0.1 * len(players)) + start_lag(root))
     start = int(time.time() * 1000) + int(delay * 1000)
     rows = await exec_each(root, "", "", player, 300.0,
                            code_for=direct({"op": "startAt", "unixMs": start, "name": name, **typed, **quiet}))
@@ -423,6 +423,9 @@ async def op_handle_call(args: dict, root: str) -> dict:
         if wait and unsettled(r):
             raise handle_timeout(name, r, timeout, f"Player {p['index'] + 1}: ", str(p["index"] + 1))
     lates = [r.get("lateMs") if isinstance(r.get("lateMs"), (int, float)) else 0 for _, r in results]
+    if args.get("at") is None and lates:
+        lag = start_lag(root)
+        save_start_lag(root, min(15.0, lag + max(lates) / 1000 + 0.5) if max(lates) > 100 else lag * 0.8)
     if len(lates) > 1 and min(lates) > 100 and max(lates) - min(lates) <= 100:
         notes.append(f"All {len(lates)} players started within {int(max(lates) - min(lates))} ms of each other, but "
                      f"{int(max(lates))} ms after the planned moment because the editors were slow to answer. "
@@ -433,6 +436,20 @@ async def op_handle_call(args: dict, root: str) -> dict:
                 notes.append(f"Player {p['index'] + 1} started {int(late)} ms after the shared moment. "
                              f"For a closer start pass a larger at, like {{ at: {math.ceil(delay + late / 1000 + 0.5)} }}.")
     return {"value": [{**player_tag(p), **r} for p, r in results], "notes": notes}
+
+
+def start_lag(root: str) -> float:
+    try:
+        return float((Path(root) / ".sspace" / ".start-lag").read_text())
+    except (OSError, ValueError):
+        return 0.0
+
+
+def save_start_lag(root: str, seconds: float) -> None:
+    try:
+        (Path(root) / ".sspace" / ".start-lag").write_text(f"{seconds:.2f}")
+    except OSError:
+        pass
 
 
 async def op_handle_list(args: dict, root: str) -> dict:

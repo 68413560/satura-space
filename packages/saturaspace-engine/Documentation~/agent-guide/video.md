@@ -17,6 +17,12 @@ await unity.screenshot({ camera: [0, 2, -6], lookAt: [0, 1, 0], hide: ['Env/Gras
 
 Don't call ScreenCapture from game code.
 
+What a player sees is its canvas in the Unity Player panel, which shows every player; `shot` of it gives the stream frame at its full size, Edit or Play Mode, primary or clone:
+
+```js
+await shot(page.locator('canvas[data-unity-session]').nth(1))   // player 2's screen; nth(0) is the primary
+```
+
 ## Record the panel
 
 What the user sees. The panel streams only in Play Mode, so enter Play before or inside the recording.
@@ -40,7 +46,7 @@ await video.start(); await handles.call('Reel'); await video.stop()
 return await video.finish({ path: '.sspace/videos/cast-and-reel.mp4' })
 ```
 
-60 fps, 15 minutes at most, one player at a time (`{ player }`). Without audio the game clock moves at most 1/60 s per rendered frame, so a slow editor slows the game and the video stays smooth. An unsaved stopped video is dropped after 15 minutes. `video.status()`, `video.open(path)` plays it in a panel.
+60 fps, 15 minutes at most. Several players on one timeline: start a recording on each, finish each to its own file and put them in one `<Videos>` of a report, a `<Video label="Player 2">` each; they play side by side in sync, and `offset` shifts one whose start was later. Each player has its own recording: pass the same `{ player: 2 }` to start, stop, status, clear and finish, and several players can record at once. Without audio and with one player the game clock moves at most 1/60 s per rendered frame, so a slow editor slows the game and the video stays smooth; with several players the clock runs in real time so they stay in step, and the video gets the frames the editor renders. An unsaved stopped video is dropped after 15 minutes. `video.status()`, `video.open(path)` plays it in a panel.
 
 In a report a video without sound scrubs frame by frame: drag the timeline or step one frame, and the exact frame shows. Silent recordings get a key frame every 1/4 s for this. A video with sound gets a normal player with volume and full screen. Record with `audio: true` only when the sound matters.
 

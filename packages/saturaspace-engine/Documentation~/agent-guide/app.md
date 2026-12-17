@@ -25,7 +25,7 @@ A web page inside the app, as a tab beside the Unity Player: test a site, a web 
 
 - Open it from a terminal: print the URL in a terminal tab, then click the link and pick **Open in Satura Space**. Settings → Terminal links (`Ask every time`, `Satura Space tab`, `Default browser`) decides where clicks go without asking.
 - Typing another address into its address bar navigates the same tab; further links open in the tab group that already holds a Browser tab.
-- From a script, drive it with `page` like any tab: `page.getByRole('tab', { name: 'Browser' })`. There is no script call that opens a new Browser tab yet.
+- From a script: `await app.handle('browser.open', { url })` opens one in your project (the window keeps showing what it shows) and returns its `tabId`; `await app.handle('browser.eval', { js: 'document.title' })` runs JS in its page and returns the value, so a script reads and clicks the site there. The tab must be shown for its page to run.
 
 ## page
 
@@ -70,6 +70,20 @@ await sleep(500)
 ```
 
 "ss" or "сс" is short for Satura Space: "spawn an agent through ss" means `agents.spawn`. The new agent is your child. By default it opens inside your own tab, after your status and plan and before your reports, and its reports and agents open inside its segment. `spawn` returns its `id`; `agents.status()` lists your children. Close a child with `agents.close(id)` once you no longer need it.
+
+`app.handle('agent.read', { id, messages: 3 })` reads any agent in short: its state (working, waiting, done, idle) and for how long, what it waits for, its current step and todos, the last prompt and its last messages. `app.handle('agent.wait', { id, seconds: 600 })` returns when its turn ends or it needs input. From a terminal outside the app, the CLI does the whole loop on agents in any window:
+
+```bash
+satura open ~/projects/game --agent claude --model opus --effort high --prompt-file task.md --no-focus
+satura agents                               # id, state, step, todos of every agent
+satura read 3f2a91c0 --messages 3          # add --screen 20 for its terminal screen
+satura send 3f2a91c0 "Also check the clone" --wait 900
+satura send 3f2a91c0 --key 1               # pick option 1 of a permission or question prompt
+satura wait 3f2a91c0 --wait 600            # exit 3 when it is still working at the deadline
+satura close 3f2a91c0
+```
+
+`satura` is the short command `satura install` puts on PATH (`cli/satura` in the app's resources, or `node apps/orchestrator/scripts/satura.mjs install` in a dev checkout); it drives the running app and the project around the current folder, and `satura exec '<js>'` runs any satura_exec script with page, app, unity, handles and video. These agent commands never wait for another CLI call to finish.
 
 A target is a locator, a Tuner target or `{ x, y }`. In a Tuner, point, say and ask frame the subject with the scene camera unless `{ camera: false }`.
 

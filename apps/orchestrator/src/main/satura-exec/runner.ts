@@ -165,6 +165,19 @@ function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
 
+const UNLOCKED = /^return await app\.handle\("(?:agent\.(?:list|read|send|wait|close)|app\.status|app\.dialogs)", (\{.*\})\)$/s
+
+function unlocked(code: unknown): boolean {
+  const m = typeof code === 'string' ? UNLOCKED.exec(code) : null
+  if (!m) return false
+  try {
+    JSON.parse(m[1])
+    return true
+  } catch {
+    return false
+  }
+}
+
 function whoOf(req: SaturaExecRequest, fallback: string): string {
   const raw = typeof req.caller === 'string' ? req.caller.replace(/\s+/g, ' ').trim().slice(0, 60) : ''
   return raw || fallback
@@ -187,7 +200,7 @@ export function createRunner(deps: RunnerDeps): { run: (req: SaturaExecRequest, 
   let external: { who: string; what: string; since: number } | null = null
 
   const run = async (req: SaturaExecRequest, outer: AbortSignal, peer?: ExecPeer): Promise<SaturaExecReply> => {
-    if (!deps.exclusive || cleanPaneKey(req.paneKey)) return runOnce(req, outer, peer)
+    if (!deps.exclusive || cleanPaneKey(req.paneKey) || unlocked(req.code)) return runOnce(req, outer, peer)
     const who = whoOf(req, 'Agent')
     if (external) {
       const secs = Math.round((deps.now() - external.since) / 1000)

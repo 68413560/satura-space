@@ -116,6 +116,10 @@ class VideoRecorder {
     return [...base, [SUB_PREFIX + worldId, wc.id]]
   }
 
+  has(worldId: string): boolean {
+    return this.sessions.has(worldId)
+  }
+
   onFrame(worldId: string, surfaceId: number, generation: number, width: number, height: number, stamp: number | null, useq: number | null = null): void {
     const s = this.sessions.get(worldId)
     if (!s || !(s.recording || s.draining)) return

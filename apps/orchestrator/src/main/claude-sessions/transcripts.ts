@@ -211,6 +211,50 @@ export async function readTranscriptInfo(
   return { info, mtimeMs: meta.mtimeMs }
 }
 
+export interface TranscriptMessage {
+  role: 'user' | 'assistant'
+  at: string
+  text: string
+}
+
+const READ_TAIL_BYTES = 1024 * 1024
+
+export async function claudeTranscriptTail(projectPath: string, sessionId: string, count: number, configDir?: string | null): Promise<TranscriptMessage[] | null> {
+  if (!isResumableSessionId(sessionId)) return null
+  const dir = await resolveClaudeProjectDir(projectPath, configDir)
+  if (!dir) return null
+  const file = join(dir, `${sessionId}.jsonl`)
+  let text: string
+  try {
+    const st = await stat(file)
+    const start = Math.max(0, st.size - READ_TAIL_BYTES)
+    const handle = await open(file, 'r')
+    try {
+      const buf = Buffer.alloc(st.size - start)
+      await handle.read(buf, 0, buf.length, start)
+      text = buf.toString('utf8')
+    } finally {
+      await handle.close()
+    }
+    if (start > 0) text = text.slice(text.indexOf('\n') + 1)
+  } catch {
+    return null
+  }
+  const out: (TranscriptMessage & { key: string })[] = []
+  for (const rec of parseLines(text, false, false)) {
+    const type = str(rec, 'type')
+    if ((type !== 'user' && type !== 'assistant') || rec.isSidechain === true || rec.isMeta === true) continue
+    const message = rec.message as { id?: unknown; content?: unknown } | undefined
+    const body = textOfContent(message?.content).trim()
+    if (!body || (type === 'user' && isMarkupPrompt(body))) continue
+    const key = type === 'assistant' && typeof message?.id === 'string' ? message.id : ''
+    const last = out[out.length - 1]
+    if (key && last?.key === key) last.text += `\n${body}`
+    else out.push({ role: type, at: str(rec, 'timestamp'), text: body, key })
+  }
+  return out.slice(-Math.max(1, count)).map(({ key: _key, ...m }) => m)
+}
+
 function fallbackTitle(sessionId: string): string {
   return `Session ${sessionId.slice(0, 8)}`
 }

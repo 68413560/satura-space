@@ -47,9 +47,9 @@ export function openInSystemBrowser(url: string): void {
   void window.api.shell.openExternal(url).catch(() => {})
 }
 
-export function openInBrowserTab(url: string, ptyId?: string): boolean {
+export function openInBrowserTab(url: string, ptyId?: string, inWorkspace?: string): string | null {
   const s = useAppStore.getState()
-  let workspaceId: string | null = null
+  let workspaceId: string | null = inWorkspace ?? null
   let worktreeId = ''
   let groupId: string | null = null
   if (ptyId) {
@@ -63,9 +63,9 @@ export function openInBrowserTab(url: string, ptyId?: string): boolean {
     }
   }
   workspaceId ??= s.activeWorkspaceId
-  if (!workspaceId) return false
+  if (!workspaceId) return null
   if (!worktreeId) worktreeId = s.worktreesByWorkspace[workspaceId]?.[0]?.id ?? ''
-  if (s.activeWorkspaceId !== workspaceId) s.setActiveWorkspace(workspaceId)
+  if (!inWorkspace && s.activeWorkspaceId !== workspaceId) s.setActiveWorkspace(workspaceId)
   const st = useAppStore.getState()
   const full = st.fullscreenGroupIdByWorkspace[workspaceId]
   if (full) st.exitFullscreen(workspaceId)
@@ -77,7 +77,7 @@ export function openInBrowserTab(url: string, ptyId?: string): boolean {
     : st.openTabBeside(workspaceId, groupId ?? st.activeGroupIdByWorkspace[workspaceId] ?? st.ensureWorkbench(workspaceId), worktreeId, opts)
   useAppStore.getState().activateTab(tab.id)
   debugLog(`[browser] ${url.slice(0, 200)} opens in a Satura Space tab ${tab.id}`)
-  return true
+  return tab.id
 }
 
 export function openTerminalWebLink(url: string, event: MouseEvent, ptyId?: string): void {

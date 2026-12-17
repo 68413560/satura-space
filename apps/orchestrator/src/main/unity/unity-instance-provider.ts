@@ -743,7 +743,7 @@ class UnityInstanceProvider {
       },
       clockLock: (worldId, fps) => {
         const inst = this.byWorldId.get(worldId)
-        if (inst) this.sendUdp(inst, Buffer.from(JSON.stringify({ videoLock: fps })))
+        if (inst) this.sendUdp(inst, Buffer.from(JSON.stringify({ videoLock: this.orderedInstances(inst.realProjectPath).length > 1 ? 0 : fps })))
       },
       consumers: (worldId) => this.consumersChanged(worldId),
       emitState: (worldId, state) => {
@@ -2468,9 +2468,15 @@ class UnityInstanceProvider {
         else if (!inst) error = `target '${want}' matched no player`
         else {
           const r = await videoRecorder.command(inst.worldId, realProjectPath, inst.pane, cmd.video ?? {})
+          const others = inst !== all[0] ? [] : all.flatMap((i, n) => (i !== inst && videoRecorder.has(i.worldId) ? [n + 1] : []))
+          const notes = [
+            r.note,
+            others.length ? `player ${others.join(', ')} has its own recording: pass { player: ${others[0]} } to reach it` : '',
+            cmd.video?.op === 'start' && all.length > 1 && cmd.video.audio !== true ? 'with several players the game clock runs in real time, so the players stay in step; the video gets the frames the editor renders' : ''
+          ].filter(Boolean)
           ok = r.ok
           error = r.error
-          note = r.note
+          note = notes.length ? notes.join('; ') : undefined
           video = r.video
         }
       } else if (cmd.action === 'fps_cap') {

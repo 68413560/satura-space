@@ -2,7 +2,7 @@ import { writePtyInput } from '../ipc/pty'
 import { terminalClipboardState } from '../ipc/terminal-clipboard'
 import { defineHandle, sleep } from './registry'
 
-const KEYS: Record<string, string> = {
+export const KEYS: Record<string, string> = {
   enter: '\r',
   esc: '\x1b',
   'ctrl-c': '\x03',

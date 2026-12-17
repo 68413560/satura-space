@@ -42,7 +42,7 @@ In `headless-nographics`, `screenshot`, `video.*` and `tuner.open` throw NoGraph
 ## Multiplayer clones
 
 ```js
-await unity.addPlayer()                          // minutes the first time; Edit Mode only
+await unity.addPlayer()                          // minutes the first time; in Play Mode the new player joins Play
 await unity.players()
 await unity.play()                               // plays the whole group
 await unity.exec('Game.Speed = 2;', { player: 'all' })   // runtime change, gone on Stop

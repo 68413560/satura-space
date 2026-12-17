@@ -267,7 +267,10 @@ public static partial class MCPTestBridge
         }
 
         if (state == PlayModeStateChange.EnteredPlayMode)
+        {
             RunOnNextUpdate(CloseClonePlayModeViews);
+            RunOnNextUpdate(RunOnPlayCalls);
+        }
 
         if (state == PlayModeStateChange.EnteredEditMode)
         {

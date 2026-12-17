@@ -15,9 +15,21 @@ const USAGE = `Drive Satura Space from the terminal: the installed app (satura, 
   answer <button> [--window <id>] [--check <label>]... [--uncheck <label>]...
                               press a dialog button, setting checkboxes first
   quit [--keep-terminals]     quit the app without its confirm dialog; Unity stops gracefully, windows come back next start
-  open <folder> [--new] [--unity <version>] [--agent <id>] [--model <m>] [--effort <e>] [--prompt <text> | --prompt-file <file>] [--no-focus]
+  open <folder> [--new] [--unity <version>] [--agent <id>] [--model <m>] [--effort <e>] [--prompt <text> | --prompt-file <file>] [--no-focus] [--wait <s>]
                               open a project in its own window (--new creates a Unity project there) and start an agent on a task;
-                              starts the app first when it isn't running
+                              starts the app first when it isn't running; --wait waits for the agent's turn to end
+
+  agents                      every agent in every window: id, state and for how long, step, todos, project
+  read <id> [--messages <n>] [--screen <n>]
+                              one agent in short: state, what it waits for, step, todos, last prompt and its last messages
+  send <id> <text> | send <id> - [--key <k>]... [--wait <s>]
+                              type a message to the agent and submit it (- reads stdin); --key sends keys after it
+                              (enter, esc, tab, up, down, ctrl-c, or '1' to pick an option); --wait waits for the reply
+  wait <id> [--wait <s>]      wait until the agent stops working or needs you (default 600 s), then read it; exit 3 on timeout
+  close <id>                  close the agent's tab and its process
+
+  install [--dir <d>] [--force]
+                              put a short satura command on PATH (~/.local/bin, or WindowsApps on Windows) that runs this CLI with --app
 
   handles [filter]            list the app handles, optionally filtered by name or description
   handle <name> ['<json>']    call one handle with params, print status, value and the logs it caused
@@ -25,6 +37,17 @@ const USAGE = `Drive Satura Space from the terminal: the installed app (satura, 
   stop <run>                  stop a long handle's run
   exec '<js>' | exec -        run a satura_exec script (from the argument or stdin); --drift shows Drift.
                               unity.*, handles.* and video.* run through packages/mcp/.venv, like an agent's MCP
+
+After satura install, satura <command> is this CLI with --app: the running app, the project around the current folder.
+Agent ids are the first 8 characters of the terminal id that agents, status and open print.
+
+Examples:
+  satura open ~/projects/game --agent claude --model opus --effort high --prompt-file task.md --no-focus
+  satura agents
+  satura read 3f2a91c0 --messages 3
+  satura send 3f2a91c0 "Also check the clone" --wait 900
+  satura send 3f2a91c0 --key 1          answer a permission prompt with its first option
+  satura close 3f2a91c0
 
 With --app the project defaults to the Unity project around the current folder; for a dev instance, to ${TEST_PROJECT}. One caller drives the instance at a time: while a call runs, others get busy: <name>, where name is --as or $SATURA_AS. Screenshots from exec are saved as files and their paths printed.`
 
@@ -43,10 +66,17 @@ function parseArgs(argv) {
     else if (a === '--prompt-file') opts.open.promptFile = argv[++i]
     else if (a === '--no-focus') opts.open.focus = false
     else if (a === '--keep-terminals') opts.keepTerminals = true
+    else if (a === '--messages') opts.messages = Number(argv[++i])
+    else if (a === '--screen') opts.screen = Number(argv[++i])
+    else if (a === '--key') (opts.keys ??= []).push(argv[++i])
     else if (a === '--window') opts.window = argv[++i]
     else if (a === '--check') (opts.check ??= []).push(argv[++i])
     else if (a === '--uncheck') (opts.uncheck ??= []).push(argv[++i])
-    else if (a === '--instance') opts.instance = argv[++i]
+    else if (a === '--instance') {
+      opts.instance = argv[++i]
+      opts.app = false
+    } else if (a === '--dir') opts.dir = argv[++i]
+    else if (a === '--force') opts.force = true
     else if (a === '--endpoint') opts.endpoint = argv[++i]
     else if (a === '--project') opts.project = argv[++i]
     else if (a === '--as') opts.as = argv[++i]
@@ -252,15 +282,17 @@ async function main() {
     return 0
   }
   if (!opts.project) opts.project = opts.app ? projectAround(process.cwd()) : TEST_PROJECT
+  if (command === 'install') return installCommand(opts)
   if (command === 'open') return openCommand(opts, args[0])
+  if (AGENT_COMMANDS.includes(command)) return agentCommand(opts, command, args)
   const waitArg = opts.wait === undefined ? 'undefined' : String(opts.wait)
   let code
   let kind = 'handle'
   let timeout = opts.timeout || 0
   if (command === 'status') {
-    code = `return await app.handle('app.status', {}, { wait: ${waitArg} })`
+    code = 'return await app.handle("app.status", {})'
   } else if (command === 'dialogs') {
-    code = `return await app.handle('app.dialogs', {})`
+    code = 'return await app.handle("app.dialogs", {})'
   } else if (command === 'answer') {
     if (!args[0]) throw new Error('answer needs a button label: satura answer Restore')
     code = `return await app.handle('app.answer', ${JSON.stringify({ button: args[0], window: opts.window ?? '', check: opts.check ?? [], uncheck: opts.uncheck ?? [] })})`
@@ -321,7 +353,10 @@ async function openCommand(opts, folder) {
   if (ep) {
     try {
       const code = `return await app.handle('project.open', ${JSON.stringify(params)}, { wait: ${timeout} })`
-      return report(opts, 'handle', await post(ep, { code, projectRoot: opts.project, timeout: timeout + 30, caller: caller(opts) }, timeout + 30))
+      const started = Date.now()
+      const reply = await post(ep, { code, projectRoot: opts.project, timeout: timeout + 30, caller: caller(opts) }, timeout + 30)
+      const failed = report(opts, 'handle', reply)
+      return failed ? failed : waitOpened(opts, ep, reply.ok ? JSON.parse(reply.result)?.value?.agent?.ptyId : null, started)
     } catch (e) {
       if (!/Can't reach the app|token is stale/.test(e.message)) throw e
     }
@@ -338,18 +373,105 @@ async function openCommand(opts, folder) {
   }
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
+  const started = Date.now()
   spawn(exe, argv, { detached: true, stdio: 'ignore', env }).unref()
   const until = Date.now() + timeout * 1000
   while (Date.now() < until) {
     if (existsSync(result)) {
       const r = JSON.parse(readFileSync(result, 'utf8'))
       console.log(pretty(r))
-      return r.ok ? 0 : 1
+      if (!r.ok) return 1
+      return waitOpened(opts, endpoint(file, ''), r.agent?.ptyId, started)
     }
     await new Promise((r) => setTimeout(r, 1000))
   }
   console.log(`No answer from ${exe} after ${timeout} s; satura status shows what it opened.`)
   return 1
+}
+
+const AGENT_COMMANDS = ['agents', 'read', 'send', 'wait', 'close']
+
+async function handleValue(opts, ep, name, params, timeout) {
+  const code = `return await app.handle(${JSON.stringify(name)}, ${JSON.stringify(params)})`
+  const reply = await post(ep, { code, projectRoot: opts.project, timeout, caller: caller(opts) }, timeout)
+  if (!reply.ok) throw new Error(reply.error ?? `${reply.failure?.name}: ${reply.failure?.message}`)
+  const r = JSON.parse(reply.result)
+  if (r.status !== 'done') throw new Error(`${name}: ${r.error ?? r.status}`)
+  return r.value
+}
+
+function printAgent(a) {
+  const head = [a.id, a.state + (a.for ? ` ${a.for}` : ''), a.agent ?? 'shell', a.label, a.project].filter(Boolean)
+  if (a.outcome && a.outcome !== 'finished') head.push(a.outcome)
+  if (a.parent) head.push(`child of ${a.parent}`)
+  console.log(head.join('  |  '))
+  if (a.closed) console.log('closed')
+  if (a.wait) console.log(`waits: ${a.wait}`)
+  if (a.step) console.log(`step: ${a.step}`)
+  if (a.todos) console.log(`todos: ${a.todos}`)
+  if (a.prompt) console.log(`prompt: ${a.prompt}`)
+  for (const m of a.messages ?? []) console.log(`--- ${m.role}${m.at ? ` ${m.at.slice(11, 19)}` : ''}\n${m.text}`)
+  if (a.screen?.length) console.log(`--- screen\n${a.screen.join('\n')}`)
+  if (a.timedOut) console.log('timed out: still working')
+}
+
+async function waitAgent(opts, ep, id, after) {
+  const seconds = opts.wait ?? 600
+  const a = await handleValue(opts, ep, 'agent.wait', { id, seconds, after, messages: opts.messages ?? 1 }, seconds + 60)
+  printAgent(a)
+  return a.timedOut ? 3 : 0
+}
+
+async function agentCommand(opts, command, args) {
+  const ep = endpoint(endpointFile(opts), opts.app ? '' : opts.instance)
+  const id = args[0] ?? ''
+  if (command !== 'agents' && !id) throw new Error(`${command} needs an agent id: satura agents lists them.`)
+  if (command === 'agents') {
+    const { agents } = await handleValue(opts, ep, 'agent.list', {}, 60)
+    for (const a of agents) printAgent(a)
+    if (!agents.length) console.log('No agents are open.')
+    return 0
+  }
+  if (command === 'read') {
+    printAgent(await handleValue(opts, ep, 'agent.read', { id, messages: opts.messages ?? 2, screen: opts.screen ?? 0 }, 60))
+    return 0
+  }
+  if (command === 'wait') return waitAgent(opts, ep, id, 0)
+  if (command === 'close') {
+    const r = await handleValue(opts, ep, 'agent.close', { id }, 60)
+    console.log(`closed ${r.closed.join(', ')}`)
+    return 0
+  }
+  const text = args[1] === '-' ? await readStdin() : args.slice(1).join(' ')
+  if (!text.trim() && !opts.keys?.length) throw new Error('send needs text or --key: satura send <id> "message"')
+  const sent = await handleValue(opts, ep, 'agent.send', { id, text, keys: opts.keys ?? [] }, 120)
+  console.log(`sent to ${sent.id}`)
+  return opts.wait === undefined ? 0 : waitAgent(opts, ep, sent.id, sent.at)
+}
+
+const SHIM_MARK = 'satura-space cli shim'
+
+function installCommand(opts) {
+  const win = process.platform === 'win32'
+  const dir = opts.dir ? resolve(opts.dir) : win ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Microsoft', 'WindowsApps') : join(homedir(), '.local', 'bin')
+  const target = join(dir, win ? 'satura.cmd' : 'satura')
+  const packaged = bundledResources()
+  const script = fileURLToPath(import.meta.url)
+  const body = win
+    ? `@echo off\r\nrem ${SHIM_MARK}\r\n${packaged ? `call "${join(HERE, 'satura.cmd')}" %*` : `node "${script}" --app %*`}\r\n`
+    : `#!/bin/sh\n# ${SHIM_MARK}\n${packaged ? `exec "${join(HERE, 'satura')}" "$@"` : `exec node "${script}" --app "$@"`}\n`
+  if (existsSync(target) && !readFileSync(target, 'utf8').includes(SHIM_MARK) && !opts.force) throw new Error(`${target} exists and is not a Satura Space shim; pass --force to replace it.`)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(target, body, { mode: 0o755 })
+  const onPath = (process.env.PATH || '').split(win ? ';' : ':').some((p) => resolve(p.replace(/^~(?=$|\/)/, homedir())) === dir)
+  console.log(`${target} -> ${packaged ? join(HERE, win ? 'satura.cmd' : 'satura') : script}${onPath ? '' : `\n${dir} is not on PATH: add it to your shell profile.`}`)
+  return 0
+}
+
+function waitOpened(opts, ep, ptyId, started) {
+  if (opts.wait === undefined || !ptyId) return 0
+  console.log(`waiting for agent ${ptyId.slice(0, 8)} (up to ${opts.wait} s)`)
+  return waitAgent(opts, ep, ptyId.slice(0, 8), started)
 }
 
 function report(opts, kind, reply) {

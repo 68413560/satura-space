@@ -581,6 +581,18 @@ export class WorldStore {
         changed = true
       }
     }
+    const primaryId = [...ps.instances.values()].find((r) => r.role === 'primary')?.id
+    if (!primaryStopAdopted && primaryObs?.lifecycle === 'playing' && primaryId && ps.desired.instances[primaryId]?.playing) {
+      for (const [id, raw] of ps.instances) {
+        if (raw.role !== 'clone') continue
+        const obs = ps.composed.instances[id]
+        const d = ps.desired.instances[id]
+        if (!d || !obs || obs.lifecycle !== 'editmode' || obs.playGen > 0 || d.playing || d.playGen > 0) continue
+        console.log(`[world-store] ${id} joined while Play runs: it enters Play too`)
+        ps.desired.instances[id] = { ...d, playing: true, playGen: 1 }
+        changed = true
+      }
+    }
     if (changed) ps.desired.version++
     return changed
   }

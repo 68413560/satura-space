@@ -182,6 +182,7 @@ public class RawInputStream : MonoBehaviour
         }
         input.SyncFocus();
         if (suspendInput) input.EnsureNativeCurrent();
+        else input.KeepDriving();
 #if ENABLE_INPUT_SYSTEM && (UNITY_EDITOR_OSX || UNITY_EDITOR_WIN)
         bool active = UnityEditorInternal.InternalEditorUtility.isApplicationActive;
         if (active && !wasActive) healIn = 3;
