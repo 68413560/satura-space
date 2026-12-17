@@ -25,7 +25,7 @@ A web page inside the app, as a tab beside the Unity Player: test a site, a web 
 
 - Open it from a terminal: print the URL in a terminal tab, then click the link and pick **Open in Satura Space**. Settings → Terminal links (`Ask every time`, `Satura Space tab`, `Default browser`) decides where clicks go without asking.
 - Typing another address into its address bar navigates the same tab; further links open in the tab group that already holds a Browser tab.
-- From a script, drive it with `page` like any tab: `page.getByRole('tab', { name: 'Browser' })`. There is no script call that opens a new Browser tab yet.
+- From a script: `await app.handle('browser.open', { url })` opens one in your project (the window keeps showing what it shows) and returns its `tabId`; `await app.handle('browser.eval', { js: 'document.title' })` runs JS in its page and returns the value, so a script reads and clicks the site there. The tab must be shown for its page to run.
 
 ## page
 

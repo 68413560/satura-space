@@ -178,6 +178,7 @@ static class _MCPExecWarmup
                 int line = d.Location.GetLineSpan().StartLinePosition.Line;
                 if (line >= 0 && line < lines.Length) sb.AppendLine("    > " + lines[line].Trim());
             }
+            if (diagnostics.Any(d => d.Id == "CS1010")) sb.AppendLine("A string broke across lines: a \\n inside a JS template literal turns into a real line break before C# sees it. Write \\\\n there, or pass the snippet as String.raw`...`.");
             if (diagnostics.Any(d => d.Id == "CS0127")) sb.AppendLine("The snippet is a method body that returns nothing: write Print(value) instead of return value. unity.exec returns what Print() printed.");
             var missing = diagnostics.Where(d => d.Id == "CS0246").Select(d => System.Text.RegularExpressions.Regex.Match(d.GetMessage(), "'([A-Za-z_][A-Za-z0-9_]*)'")).Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct().Take(4).ToList();
             if (missing.Count > 0) {
